@@ -8,8 +8,15 @@
   --radius: 14px;
   font-family: "Inter", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark;
+    --bg: #0a0a0a; --card: #111113; --soft: #18181b; --line: #232326; --line-2: #34343a;
+    --ink: #fafafa; --ink-2: #d4d4d8; --muted: #8b8b94; --inv: #0a0a0a;
+    --ok: #22c55e; --bad: #f87171; --warn: #fbbf24; --run: #60a5fa;
+    --shadow: 0 1px 2px rgba(0,0,0,.4);
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0a0a0a; --card: #111113; --soft: #18181b; --line: #232326; --line-2: #34343a;
     --ink: #fafafa; --ink-2: #d4d4d8; --muted: #8b8b94; --inv: #0a0a0a;
     --ok: #22c55e; --bad: #f87171; --warn: #fbbf24; --run: #60a5fa;
@@ -41,6 +48,18 @@ code { background: var(--soft); border: 1px solid var(--line); padding: 0 .35em;
 .pf { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .pf i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
 @media (max-width: 760px) { .platforms { display: none; } }
+.top-in > .platforms { margin-inline-start: auto; }
+.prefs { display: flex; gap: 6px; }
+.icon-btn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  cursor: pointer; font: 600 .78rem/1 "Inter", "IBM Plex Sans Arabic", sans-serif; transition: border-color .15s; }
+.icon-btn:hover { border-color: var(--line-2); }
+.icon-btn svg { width: 17px; height: 17px; }
+#themeBtn .i-sun, #themeBtn[data-mode="dark"] .i-moon { display: none; }
+#themeBtn[data-mode="dark"] .i-sun { display: block; }
+.login-prefs { position: fixed; top: 16px; inset-inline-end: 16px; z-index: 5; }
+html[lang="en"] body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
+[dir="ltr"] .tentacle { transform: scaleY(-1); }
+[dir="ltr"] .login .login-t { transform: rotate(8deg); }
 
 .flash { margin-top: 16px; padding: .75rem 1rem; border-radius: 10px; background: var(--card); border: 1px solid var(--line);
   box-shadow: var(--shadow); font-size: .92rem; display: flex; gap: .6rem; align-items: center; }
@@ -126,7 +145,7 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--i
 .cs-empty { padding: .75rem; color: var(--muted); font-size: .88rem; }
 
 /* المنصات: كروت جنب بعض */
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px; margin-top: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: 10px; margin-top: 12px; }
 .tiles:empty { display: none; }
 .tile { position: relative; display: flex; flex-direction: column; gap: .7rem; padding: .85rem; border: 1px solid var(--line-2); border-radius: 12px;
   background: var(--card); cursor: pointer; user-select: none; transition: border-color .15s, box-shadow .15s, transform .15s; min-height: 108px; }
@@ -151,7 +170,13 @@ textarea:focus, input:focus, select:focus { outline: none; border-color: var(--i
 
 /* إعدادات كل منصة: تابات */
 .settings { margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.settings-head { font-size: .78rem; color: var(--muted); padding: .7rem .9rem 0; }
+.settings-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; font-size: .85rem; font-weight: 500; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
+.seg-sm span { padding: .3rem .8rem; font-size: .8rem; }
+#customWrap .tabs { padding-top: .3rem; }
+.quick-note { font-size: .84rem; color: var(--muted); }
+.quick-list { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; font-size: .84rem; color: var(--ink-2); }
+.quick-list li { display: flex; gap: .5rem; align-items: baseline; }
+.quick-list li b { font-weight: 500; color: var(--ink); white-space: nowrap; }
 .tabs { display: flex; gap: 4px; padding: .5rem .6rem 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 .tab { font: inherit; display: inline-flex; align-items: center; gap: .45rem; padding: .55rem .8rem; border: none; background: none; color: var(--muted);

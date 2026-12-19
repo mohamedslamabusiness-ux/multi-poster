@@ -6,7 +6,7 @@ import { config } from './config.js';
 
 const COOKIE = 'mp_session';
 const MAX_AGE_MS = 30 * 24 * 3600 * 1000;
-const OPEN_PATHS = new Set(['/login', '/logout', '/style.css', '/healthz']);
+const OPEN_PATHS = new Set(['/login', '/logout', '/style.css', '/prefs.js', '/healthz']);
 
 function secret() {
   if (config.sessionSecret) return config.sessionSecret;

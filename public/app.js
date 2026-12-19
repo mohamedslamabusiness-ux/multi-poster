@@ -20,6 +20,10 @@ const ICON = {
 };
 const CHECK = '<svg class="check-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 5 5L20 7"/></svg>';
 const MINE = 'حساباتي';
+// أسماء وكابشنات المستخدم بتتحط في <bdi> عشان الترجمة متلمسهاش
+const u = (v) => `<bdi>${esc(v)}</bdi>`;
+const cname = (n) => n === MINE ? MINE : u(n);
+const tr = (s) => window.i18n?.t(s) ?? s;
 
 const OCTO = '<svg aria-hidden="true" viewBox="0 0 32 32"><path fill="currentColor" d="M16 3.5c-5 0-8.6 3.8-8.6 8.9 0 2.3.7 4 1.9 5.3h13.4c1.2-1.3 1.9-3 1.9-5.3 0-5.1-3.6-8.9-8.6-8.9z"/><g fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M10 17c-.6 3-2.6 4.6-5.2 4.4-1.4-.1-2-1.3-1.3-2.2"/><path d="M13.4 17.6c0 4.2-1.2 7.5-3.8 8.8-1.3.6-2.6-.2-2.4-1.3"/><path d="M18.6 17.6c0 4.2 1.2 7.5 3.8 8.8 1.3.6 2.6-.2 2.4-1.3"/><path d="M22 17c.6 3 2.6 4.6 5.2 4.4 1.4-.1 2-1.3 1.3-2.2"/></g><circle class="eye" cx="12.9" cy="12" r="1.35"/><circle class="eye" cx="19.1" cy="12" r="1.35"/></svg>';
 let pages = [];     // صفحات فيسبوك (وإنستجرام المربوط)
@@ -47,20 +51,20 @@ function clients() {
     map.get(k).push(item);
   };
   for (const a of pages) {
-    add(a.client, { platform: 'facebook', id: a.id, sub: esc(a.name) });
+    add(a.client, { platform: 'facebook', id: a.id, sub: u(a.name) });
     add(a.client, a.instagram
       ? { platform: 'instagram', id: a.id, sub: handle(a.instagram.username) }
-      : { platform: 'instagram', id: a.id, sub: `صفحة ${esc(a.name)} مش مربوط بيها إنستجرام`, disabled: true });
+      : { platform: 'instagram', id: a.id, sub: `صفحة ${u(a.name)} مش مربوط بيها إنستجرام`, disabled: true });
   }
-  for (const a of tiktoks) add(a.client, { platform: 'tiktok', id: a.id, sub: a.username ? handle(a.username) : esc(a.name) });
-  for (const a of youtubes) add(a.client, { platform: 'youtube', id: a.id, sub: esc(a.name) + (a.handle ? ' · ' + `<bdi dir="ltr">${esc(a.handle)}</bdi>` : '') });
+  for (const a of tiktoks) add(a.client, { platform: 'tiktok', id: a.id, sub: a.username ? handle(a.username) : u(a.name) });
+  for (const a of youtubes) add(a.client, { platform: 'youtube', id: a.id, sub: u(a.name) + (a.handle ? ' · ' + `<bdi dir="ltr">${esc(a.handle)}</bdi>` : '') });
   return [...map.entries()].sort(([a], [b]) => (b === MINE) - (a === MINE) || a.localeCompare(b, 'ar'));
 }
 
 const platformsOf = (items) => [...new Set(items.filter(i => !i.disabled).map(i => i.platform))];
 const optLabel = (name, items) => `
   <span class="avatar-i">${esc([...name][0] || '؟')}</span>
-  <span><span class="cs-name">${esc(name)}</span>
+  <span><span class="cs-name">${cname(name)}</span>
   <span class="cs-meta">${platformsOf(items).map(p => ICON[p]).join('')}<span>${items.filter(i => !i.disabled).length} حسابات</span></span></span>`;
 
 function renderClientList() {
@@ -198,6 +202,9 @@ function renderTabs() {
   const picked = [...pickedSet()];
   $('#settings').hidden = !picked.length;
   if (!picked.length) return;
+  $('#quickPanel').hidden = setMode !== 'quick';
+  $('#customWrap').hidden = setMode === 'quick';
+  if (setMode === 'quick') { renderQuick(picked); return; }
   if (!picked.includes(activeTab)) activeTab = picked[0];
   $('#tabs').innerHTML = picked.map(v => {
     const p = v.split(':')[0];
@@ -206,6 +213,83 @@ function renderTabs() {
   }).join('');
   renderPanel(activeTab);
 }
+
+/* ---------- الإعدادات السريعة: كابشن واحد وإعدادات واحدة لكل المنصات ---------- */
+let setMode = 'quick';
+const quick = { privacy: 'public', kids: false };
+const TT_PRIV = { public: 'PUBLIC_TO_EVERYONE', private: 'SELF_ONLY' };
+const fileTitle = () => (videoInput.files[0]?.name || '').replace(/\.[^.]+$/, '').replace(/[<>]/g, '').slice(0, 100);
+const quickTitle = () => defaultTitle() || fileTitle();
+
+function quickSettings(v) {
+  const p = v.split(':')[0];
+  if (p === 'facebook') return { mode: 'publish' };
+  if (p === 'instagram') return { shareToFeed: true };
+  if (p === 'youtube') return { title: quickTitle(), privacy: quick.privacy, madeForKids: quick.kids ? 'yes' : 'no', addShortsTag: true };
+  const c = opts[v]?.creator || {};
+  return { mode: 'direct', privacy: TT_PRIV[quick.privacy], allowComment: !c.comment_disabled, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
+}
+
+function missingQuick(v) {
+  if (v.startsWith('tiktok:')) {
+    const s = opts[v] || {};
+    if (s.error) return s.error;
+    if (!s.creator) return 'بيجيب بيانات الحساب';
+    if (!(s.creator.privacy_level_options || []).includes(TT_PRIV[quick.privacy])) {
+      return quick.privacy === 'public' ? 'الحساب ده مش بيسمح بالنشر العام. اختار "أنا بس" أو الإعدادات المخصصة' : 'الحساب ده مش بيسمح بـ "أنا بس". اختار "عام" أو الإعدادات المخصصة';
+    }
+  }
+  if (v.startsWith('youtube:') && !quickTitle()) return 'اكتب كابشن، عنوان الشورت بيتاخد من أول سطر فيه';
+  return null;
+}
+const need = (v) => setMode === 'quick' ? missingQuick(v) : missing(v);
+
+function renderQuick(picked) {
+  const has = (p) => picked.some(v => v.startsWith(p + ':'));
+  const radio = (val, label) => `<label><input type="radio" name="qpriv" data-q="privacy" value="${val}" ${quick.privacy === val ? 'checked' : ''}><span>${label}</span></label>`;
+  const lines = [];
+  if (has('facebook')) lines.push(['فيسبوك', 'ريل بيتنشر علطول']);
+  if (has('instagram')) lines.push(['إنستجرام', 'ريل ويظهر في الفيد']);
+  if (has('tiktok')) lines.push(['تيك توك', 'نشر مباشر، والتعليقات مفتوحة']);
+  if (has('youtube')) lines.push(['يوتيوب', quickTitle() ? `العنوان: <bdi>${esc(quickTitle())}</bdi>` : 'العنوان هيتاخد من أول سطر في الكابشن']);
+  const problems = picked.map(v => [v, missingQuick(v)]).filter(([, m]) => m && m !== 'بيجيب بيانات الحساب');
+  $('#quickPanel').innerHTML = `<div class="opt-panel quick">
+    <p class="quick-note">نفس الكابشن ونفس الإعدادات على كل المنصات. لو عايز كابشن أو إعداد مختلف لمنصة، اختار "مخصص لكل منصة".</p>
+    ${has('tiktok') || has('youtube') ? `<div class="row"><span>مين يشوف الفيديو؟</span><div class="seg seg-sm">${radio('public', 'عام')}${radio('private', 'أنا بس')}</div></div>
+      <span class="hint">على تيك توك ويوتيوب. فيسبوك وإنستجرام بيتنشروا عام دايمًا.</span>` : ''}
+    ${has('youtube') ? `<label class="toggle"><span class="t-txt"><span>الفيديو معمول للأطفال</span><small>يوتيوب لازم يعرف. سيبها مقفولة لو المحتوى للكبار أو للكل.</small></span>
+      <input type="checkbox" data-q="kids" ${quick.kids ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>` : ''}
+    <ul class="quick-list">${lines.map(([p, t]) => `<li><b>${p}</b><span>${t}</span></li>`).join('')}</ul>
+    ${has('facebook') && videoSecs > 90 ? '<span class="warn">⚠️ ريلز فيسبوك أقصاها 90 ثانية</span>' : ''}
+    ${problems.map(([v, m]) => `<span class="warn">⚠️ ${nameOf(v) ? u(nameOf(v)) : PLATFORM[v.split(':')[0]]}: ${esc(m)}</span>`).join('')}
+  </div>`;
+}
+
+$('#quickPanel').addEventListener('change', (e) => {
+  const i = e.target;
+  if (i.dataset.q === 'privacy') quick.privacy = i.value;
+  if (i.dataset.q === 'kids') quick.kids = i.checked;
+  renderTabs();
+});
+
+document.querySelectorAll('input[name="setmode"]').forEach(r => r.addEventListener('change', () => {
+  setMode = $('input[name="setmode"]:checked').value;
+  if (setMode === 'custom') {
+    // الإعدادات المخصصة بتبدأ من اللي اخترته في السريع
+    for (const v of pickedSet()) {
+      const s = opts[v];
+      if (!s || s.seeded) continue;
+      s.seeded = true;
+      if (v.startsWith('tiktok:')) {
+        const okPriv = (s.creator?.privacy_level_options || []).includes(TT_PRIV[quick.privacy]);
+        if (!s.privacy && okPriv) s.privacy = TT_PRIV[quick.privacy];
+        if (s.creator && !s.creator.comment_disabled) s.allowComment = true;
+      }
+      if (v.startsWith('youtube:')) { s.privacy = quick.privacy; if (!s.madeForKids) s.madeForKids = quick.kids ? 'yes' : 'no'; }
+    }
+  }
+  renderTabs();
+}));
 
 $('#tabs').addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]');
@@ -224,7 +308,7 @@ function renderPanel(v) {
   const box = $('#tabPanel');
   if (!v || !opts[v]) { box.innerHTML = ''; return; }
   const s = opts[v], platform = v.split(':')[0];
-  const who = nameOf(v) ? `<div class="creator">هتنشر على: <b>${esc(nameOf(v))}</b></div>` : '';
+  const who = nameOf(v) ? `<div class="creator">هتنشر على: <b>${u(nameOf(v))}</b></div>` : '';
   let html = '';
 
   if (platform === 'facebook') {
@@ -288,7 +372,7 @@ function renderPanel(v) {
           <input type="checkbox" data-k="${key}" ${s[key] && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
       html = `
         <div class="creator">${c.creator_avatar_url ? `<img src="${esc(c.creator_avatar_url)}" alt="">` : ''}
-          <span>هتنشر على: <b>${esc(c.creator_nickname || '')}</b> ${c.creator_username ? handle(c.creator_username) : ''}</span></div>
+          <span>هتنشر على: <b>${u(c.creator_nickname || '')}</b> ${c.creator_username ? handle(c.creator_username) : ''}</span></div>
         ${tooLong ? `<span class="warn">⚠️ الفيديو أطول من المسموح للحساب ده (${c.max_video_post_duration_sec} ثانية)</span>` : ''}
         <div class="row"><span>طريقة النشر:</span>
           <label><input type="radio" name="ttmode" data-k="mode" value="direct" ${s.mode === 'direct' ? 'checked' : ''}> انشر مباشرة</label>
@@ -368,11 +452,11 @@ function renderAccounts() {
     const groups = new Map();
     for (const r of rows) { const k = r.a.client || MINE; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
     el.innerHTML = [...groups.entries()].sort(([a], [b]) => (b === MINE) - (a === MINE) || a.localeCompare(b, 'ar')).map(([name, list]) => `
-      <div class="client-block"><h3>${esc(name)}</h3>
+      <div class="client-block"><h3>${cname(name)}</h3>
       ${list.map(({ kind, a, sub }) => `
         <div class="account">
           <span class="pic">${ICON[kind === 'page' ? 'facebook' : kind]}</span>
-          <div class="info"><div>${esc(a.name || a.username || 'حساب')}</div><div class="sub">${sub}</div></div>
+          <div class="info"><div>${a.name || a.username ? u(a.name || a.username) : 'حساب'}</div><div class="sub">${sub}</div></div>
           <input class="client-input" data-kind="${kind}" data-id="${esc(a.id)}" value="${esc(a.client || '')}" placeholder="اسم الكلاينت" title="اكتب اسم الكلاينت عشان الحسابات تتجمّع تحته">
           <button class="btn link" data-kind="${kind}" data-remove="${esc(a.id)}" title="شيل الحساب" aria-label="شيل الحساب">✕</button>
         </div>`).join('')}</div>`).join('');
@@ -394,7 +478,7 @@ $('#accounts').addEventListener('change', async (e) => {
 });
 $('#accounts').addEventListener('click', async (e) => {
   const id = e.target.dataset.remove;
-  if (!id || !confirm('تشيل الحساب ده من التول؟')) return;
+  if (!id || !confirm(tr('تشيل الحساب ده من التول؟'))) return;
   await api(accountUrl(e.target.dataset.kind, id), { method: 'DELETE' });
   await loadAccounts();
 });
@@ -418,14 +502,14 @@ function showVideo(file) {
     $('#videoMeta').hidden = false;
   };
 }
-videoInput.addEventListener('change', () => videoInput.files[0] && showVideo(videoInput.files[0]));
+videoInput.addEventListener('change', () => { if (videoInput.files[0]) { showVideo(videoInput.files[0]); renderTabs(); } });
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => {
   const f = e.dataTransfer.files[0];
   if (!f) return;
   const dt = new DataTransfer(); dt.items.add(f); videoInput.files = dt.files;
-  showVideo(f);
+  showVideo(f); renderTabs();
 });
 
 $('#caption').addEventListener('input', (e) => {
@@ -437,7 +521,7 @@ $('#caption').addEventListener('input', (e) => {
     if (!v.startsWith('youtube:') || s.titleEdited) continue;
     s.title = defaultTitle(); changed = true;
   }
-  if (changed) renderTabs();
+  if (changed || setMode === 'quick') renderTabs();
 });
 document.querySelectorAll('input[name="when"]').forEach(r => r.addEventListener('change', () => {
   $('#scheduledAt').hidden = $('input[name="when"]:checked').value !== 'later';
@@ -449,14 +533,14 @@ $('#composer').addEventListener('submit', (e) => {
   const file = videoInput.files[0];
   const targets = [...pickedSet()].map(v => {
     const platform = v.split(':')[0], accountId = v.slice(platform.length + 1);
-    const { creator, error, titleEdited, ...settings } = opts[v] || {};
-    return { platform, accountId, settings };
+    const { creator, error, titleEdited, seeded, ...custom } = opts[v] || {};
+    return { platform, accountId, settings: setMode === 'quick' ? quickSettings(v) : custom };
   });
   if (!file) return flash('ارفع الفيديو الأول', true);
   if (!targets.length) return flash('اختار منصة واحدة على الأقل', true);
   for (const v of pickedSet()) {
-    const m = missing(v);
-    if (m) { activeTab = v; renderTabs(); return flash(`${PLATFORM[v.split(':')[0]]}: ${m}`, true); }
+    const m = need(v);
+    if (m) { if (setMode === 'custom') { activeTab = v; renderTabs(); } return flash(`${PLATFORM[v.split(':')[0]]}: ${m}`, true); }
   }
 
   const later = $('input[name="when"]:checked').value === 'later';
@@ -482,6 +566,7 @@ $('#composer').addEventListener('submit', (e) => {
       e.target.reset(); $('#preview').hidden = true; $('#dropHint').hidden = false; $('#videoMeta').hidden = true;
       $('#capCount').textContent = 0; $('#scheduledAt').hidden = true; videoSecs = 0;
       for (const k of Object.keys(opts)) delete opts[k];
+      $(`input[name="setmode"][value="${setMode}"]`).checked = true;
       renderTargets({ selectAll: true });
       loadPosts();
     } else if (xhr.status === 401) location.href = '/login';
@@ -491,14 +576,14 @@ $('#composer').addEventListener('submit', (e) => {
 });
 
 /* ---------- البوستات ---------- */
-const fmt = (iso) => iso ? new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const fmt = (iso) => iso ? new Date(iso).toLocaleString(document.documentElement.lang === 'en' ? 'en-GB' : 'ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
 function who(t) {
   const id = t.accountId ?? t.pageId;
-  if (t.platform === 'tiktok') { const a = tiktoks.find(x => x.id === id); return a ? (a.username ? handle(a.username) : esc(a.name)) : 'حساب اتشال'; }
-  if (t.platform === 'youtube') { const a = youtubes.find(x => x.id === id); return a ? esc(a.name) : 'قناة اتشالت'; }
+  if (t.platform === 'tiktok') { const a = tiktoks.find(x => x.id === id); return a ? (a.username ? handle(a.username) : u(a.name)) : 'حساب اتشال'; }
+  if (t.platform === 'youtube') { const a = youtubes.find(x => x.id === id); return a ? u(a.name) : 'قناة اتشالت'; }
   const a = pages.find(x => x.id === id);
-  return t.platform === 'instagram' && a?.instagram ? handle(a.instagram.username) : esc(a?.name || 'حساب اتشال');
+  return t.platform === 'instagram' && a?.instagram ? handle(a.instagram.username) : (a ? u(a.name) : 'حساب اتشال');
 }
 
 function renderPosts(posts) {
@@ -521,7 +606,7 @@ function renderPosts(posts) {
       p.status !== 'running' ? `<button class="btn small link" data-del="${esc(p.id)}">مسح</button>` : '',
     ].join('');
     return `<div class="post">
-      <div class="post-head"><span class="post-title" title="${esc(p.caption)}">${esc(p.caption?.split('\n')[0] || p.videoName)}</span><span class="post-when">${when}</span></div>
+      <div class="post-head"><span class="post-title" title="${esc(p.caption)}">${u(p.caption?.split('\n')[0] || p.videoName)}</span><span class="post-when">${when}</span></div>
       <div class="results">${rows}</div>
       <div class="post-actions">${actions}</div>
     </div>`;
@@ -537,7 +622,7 @@ $('#posts').addEventListener('click', async (e) => {
   try {
     if (d.retry) await api(`/api/posts/${d.retry}/retry`, { method: 'POST' });
     else if (d.now) await api(`/api/posts/${d.now}/publish-now`, { method: 'POST' });
-    else if (d.del) { if (!confirm('تمسح البوست ده من القائمة؟ (مش هيتمسح من المنصات)')) return; await api(`/api/posts/${d.del}`, { method: 'DELETE' }); }
+    else if (d.del) { if (!confirm(tr('تمسح البوست ده من القائمة؟ (مش هيتمسح من المنصات)'))) return; await api(`/api/posts/${d.del}`, { method: 'DELETE' }); }
     else return;
     loadPosts();
   } catch (err) { flash(err.message, true); }
@@ -565,3 +650,6 @@ $('#posts').addEventListener('click', async (e) => {
   await loadPosts();
   setInterval(loadPosts, 4000);
 })();
+
+// لما اللغة تتغير، نعيد رسم الأجزاء اللي فيها تواريخ وحالات
+window.addEventListener('langchange', () => { renderTabs(); renderAccounts(); loadPosts(); });
