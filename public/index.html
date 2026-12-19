@@ -59,13 +59,7 @@
         </div>
 
         <div class="step">
-          <div class="step-label"><span>٢</span>الكابشن</div>
-          <textarea name="caption" id="caption" rows="5" placeholder="اكتب الكابشن والهاشتاجات…" aria-label="الكابشن"></textarea>
-          <div class="under"><span class="muted small">الكابشن ده بيتنشر على كل المنصات. لكابشن مختلف لكل منصة، اختار "مخصص لكل منصة" تحت.</span><small class="count"><span id="capCount">0</span> / 2200</small></div>
-        </div>
-
-        <div class="step">
-          <div class="step-label"><span>٣</span>هتنشر فين؟</div>
+          <div class="step-label"><span>٢</span>هتنشر فين؟</div>
           <div class="client-select" id="clientSelect">
             <button type="button" class="cs-btn" id="csBtn" aria-haspopup="listbox" aria-expanded="false">
               <span class="cs-current" id="csCurrent"><span class="muted">اختار الكلاينت…</span></span>
@@ -78,16 +72,24 @@
           </div>
           <div id="targets" class="tiles" role="group" aria-label="المنصات"></div>
           <p class="pick-summary" id="pickSummary"></p>
-          <div class="settings" id="settings" hidden>
-            <div class="settings-head">
-              <span>الإعدادات</span>
-              <div class="seg seg-sm" role="radiogroup" aria-label="نوع الإعدادات">
-                <label><input type="radio" name="setmode" value="quick" checked><span>سريع</span></label>
-                <label><input type="radio" name="setmode" value="custom"><span>مخصص لكل منصة</span></label>
-              </div>
+        </div>
+
+        <div class="step">
+          <div class="step-head">
+            <div class="step-label"><span>٣</span>الكابشن والإعدادات</div>
+            <div class="seg seg-sm" role="radiogroup" aria-label="نوع الإعدادات">
+              <label><input type="radio" name="setmode" value="quick" checked><span>سريع</span></label>
+              <label><input type="radio" name="setmode" value="custom"><span>مخصص لكل منصة</span></label>
             </div>
-            <div class="tab-panel" id="quickPanel"></div>
-            <div id="customWrap" hidden>
+          </div>
+          <div id="quickWrap">
+            <textarea name="caption" id="caption" rows="5" placeholder="اكتب الكابشن والهاشتاجات…" aria-label="الكابشن"></textarea>
+            <div class="under"><span class="muted small">كابشن واحد بيتنشر على كل المنصات.</span><small class="count"><span id="capCount">0</span> / 2200</small></div>
+            <div class="settings" id="settings" hidden><div class="tab-panel" id="quickPanel"></div></div>
+          </div>
+          <div id="customWrap" hidden>
+            <p class="muted small" id="customEmpty">اختار المنصات الأول، وبعدين اكتب الكابشن والإعدادات لكل منصة.</p>
+            <div class="settings" id="customBox" hidden>
               <div class="tabs" role="tablist" id="tabs"></div>
               <div class="tab-panel" id="tabPanel" role="tabpanel"></div>
             </div>

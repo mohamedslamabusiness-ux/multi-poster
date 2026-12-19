@@ -37,6 +37,9 @@
     'الحساب ده مش بيسمح بـ "أنا بس". اختار "عام" أو الإعدادات المخصصة': 'This account can\'t post as "Only me". Choose "Public" or custom settings',
     'اكتب كابشن، عنوان الشورت بيتاخد من أول سطر فيه': 'Write a caption: the Short\'s title comes from its first line',
     // المخصص
+    'الكابشن والإعدادات': 'Caption & settings', 'كابشن واحد بيتنشر على كل المنصات.': 'One caption, posted to every platform.',
+    'اختار المنصات الأول، وبعدين اكتب الكابشن والإعدادات لكل منصة.': 'Pick the platforms first, then write the caption and settings for each one.',
+    'الوصف': 'Description', 'وصف الشورت والهاشتاجات…': 'Short description and hashtags…',
     'كابشن خاص بالمنصة دي': 'Caption for this platform', '(اختياري — لو فاضي هيستخدم الكابشن الأساسي)': '(optional — leave empty to use the main caption)',
     'الكابشن الأساسي': 'Main caption', '(اختياري)': '(optional)',
     'نوع النشر:': 'Post type:', 'انشر ريل': 'Post a Reel', 'احفظه مسودة': 'Save as draft', 'عنوان الريل': 'Reel title', 'عنوان يظهر مع الريل': 'A title shown with the Reel',

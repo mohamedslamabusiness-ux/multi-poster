@@ -166,11 +166,12 @@ const nameOf = (v) => {
 function initOpts(v) {
   const platform = v.split(':')[0], id = v.slice(platform.length + 1);
   if (opts[v]) return;
-  if (platform === 'facebook') opts[v] = { caption: '', mode: 'publish', title: '' };
-  if (platform === 'instagram') opts[v] = { caption: '', shareToFeed: true, trial: false, trialGraduation: 'MANUAL', collaborators: '', coverSec: '' };
-  if (platform === 'youtube') opts[v] = { caption: '', title: defaultTitle(), privacy: 'public', madeForKids: '', addShortsTag: true };
+  const startCap = setMode === 'custom' ? $('#caption').value : '';
+  if (platform === 'facebook') opts[v] = { caption: startCap, mode: 'publish', title: '' };
+  if (platform === 'instagram') opts[v] = { caption: startCap, shareToFeed: true, trial: false, trialGraduation: 'MANUAL', collaborators: '', coverSec: '' };
+  if (platform === 'youtube') opts[v] = { caption: startCap, title: defaultTitle(), privacy: 'public', madeForKids: '', addShortsTag: true };
   if (platform === 'tiktok') {
-    opts[v] = { caption: '', mode: 'direct', privacy: '', allowComment: false, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
+    opts[v] = { caption: startCap, mode: 'direct', privacy: '', allowComment: false, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
     api(`/api/tiktok/${id}/creator`)
       .then(c => { opts[v].creator = c; opts[v].error = null; })
       .catch(e => { opts[v].error = e.message; })
@@ -200,10 +201,11 @@ function missing(v) {
 
 function renderTabs() {
   const picked = [...pickedSet()];
-  $('#settings').hidden = !picked.length;
-  if (!picked.length) return;
-  $('#quickPanel').hidden = setMode !== 'quick';
+  $('#quickWrap').hidden = setMode !== 'quick';
   $('#customWrap').hidden = setMode === 'quick';
+  $('#settings').hidden = $('#customBox').hidden = !picked.length;
+  $('#customEmpty').hidden = !!picked.length;
+  if (!picked.length) return;
   if (setMode === 'quick') { renderQuick(picked); return; }
   if (!picked.includes(activeTab)) activeTab = picked[0];
   $('#tabs').innerHTML = picked.map(v => {
@@ -254,7 +256,6 @@ function renderQuick(picked) {
   if (has('youtube')) lines.push(['يوتيوب', quickTitle() ? `العنوان: <bdi>${esc(quickTitle())}</bdi>` : 'العنوان هيتاخد من أول سطر في الكابشن']);
   const problems = picked.map(v => [v, missingQuick(v)]).filter(([, m]) => m && m !== 'بيجيب بيانات الحساب');
   $('#quickPanel').innerHTML = `<div class="opt-panel quick">
-    <p class="quick-note">نفس الكابشن ونفس الإعدادات على كل المنصات. لو عايز كابشن أو إعداد مختلف لمنصة، اختار "مخصص لكل منصة".</p>
     ${has('tiktok') || has('youtube') ? `<div class="row"><span>مين يشوف الفيديو؟</span><div class="seg seg-sm">${radio('public', 'عام')}${radio('private', 'أنا بس')}</div></div>
       <span class="hint">على تيك توك ويوتيوب. فيسبوك وإنستجرام بيتنشروا عام دايمًا.</span>` : ''}
     ${has('youtube') ? `<label class="toggle"><span class="t-txt"><span>الفيديو معمول للأطفال</span><small>يوتيوب لازم يعرف. سيبها مقفولة لو المحتوى للكبار أو للكل.</small></span>
@@ -278,7 +279,9 @@ document.querySelectorAll('input[name="setmode"]').forEach(r => r.addEventListen
     // الإعدادات المخصصة بتبدأ من اللي اخترته في السريع
     for (const v of pickedSet()) {
       const s = opts[v];
-      if (!s || s.seeded) continue;
+      if (!s) continue;
+      if (!s.capEdited) s.caption = $('#caption').value;
+      if (s.seeded) continue;
       s.seeded = true;
       if (v.startsWith('tiktok:')) {
         const okPriv = (s.creator?.privacy_level_options || []).includes(TT_PRIV[quick.privacy]);
@@ -301,8 +304,10 @@ $('#tabs').addEventListener('click', (e) => {
 const defaultTitle = () => ($('#caption').value.split('\n').find(l => l.trim()) || '').replace(/[<>]/g, '').slice(0, 100);
 const toggle = (k, on, title, sub = '') => `<label class="toggle"><span class="t-txt"><span>${title}</span>${sub ? `<small>${sub}</small>` : ''}</span>
   <input type="checkbox" data-k="${k}" ${on ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>`;
-const captionBox = (s, label = 'كابشن خاص بالمنصة دي') => `<label class="block">${label} <span class="hint">(اختياري — لو فاضي هيستخدم الكابشن الأساسي)</span>
-  <textarea data-k="caption" rows="3" placeholder="${esc($('#caption').value.split('\n')[0] || 'الكابشن الأساسي')}">${esc(s.caption)}</textarea></label>`;
+const CAP_LIMIT = { instagram: 2200, tiktok: 2200, youtube: 5000 };
+const captionBox = (s, p) => `<label class="block">${p === 'youtube' ? 'الوصف' : 'الكابشن'}
+  <textarea data-k="caption" rows="4" placeholder="${p === 'youtube' ? 'وصف الشورت والهاشتاجات…' : 'اكتب الكابشن والهاشتاجات…'}">${esc(s.caption)}</textarea>
+  ${CAP_LIMIT[p] ? `<small class="count cap-count"><span>${String(s.caption || '').length}</span> / ${CAP_LIMIT[p]}</small>` : ''}</label>`;
 
 function renderPanel(v) {
   const box = $('#tabPanel');
@@ -313,6 +318,7 @@ function renderPanel(v) {
 
   if (platform === 'facebook') {
     html = `${who}
+      ${captionBox(s, 'facebook')}
       <div class="row"><span>نوع النشر:</span>
         <label><input type="radio" name="fbmode" data-k="mode" value="publish" ${s.mode === 'publish' ? 'checked' : ''}> انشر ريل</label>
         <label><input type="radio" name="fbmode" data-k="mode" value="draft" ${s.mode === 'draft' ? 'checked' : ''}> احفظه مسودة</label>
@@ -320,12 +326,12 @@ function renderPanel(v) {
       ${s.mode === 'draft' ? '<span class="hint">الريل هيتحفظ مسودة على الصفحة، وتقدر تراجعه وتنشره من Meta Business Suite.</span>' : ''}
       <label class="block">عنوان الريل <span class="hint">(اختياري)</span>
         <input type="text" data-k="title" maxlength="255" value="${esc(s.title)}" placeholder="عنوان يظهر مع الريل"></label>
-      ${captionBox(s)}
       ${videoSecs > 90 ? '<span class="warn">⚠️ ريلز فيسبوك أقصاها 90 ثانية</span>' : ''}`;
   }
 
   if (platform === 'instagram') {
     html = `${who}
+      ${captionBox(s, 'instagram')}
       <div class="group">
         ${toggle('trial', s.trial, 'انشره كـ Trial Reel', 'بيظهر الأول للناس اللي مش متابعينك، عشان تجرّب المحتوى من غير ما يبان لمتابعينك')}
         ${s.trial ? `<div class="sub">
@@ -339,12 +345,12 @@ function renderPanel(v) {
         <input type="text" data-k="collaborators" dir="ltr" value="${esc(s.collaborators)}" placeholder="@brand @creator"></label>
       <div class="row"><label>صورة الغلاف من الثانية:
         <input type="number" data-k="coverSec" min="0" step="0.5" value="${esc(s.coverSec)}" placeholder="0"></label>
-        <span class="hint">سيبها فاضية عشان إنستجرام يختار</span></div>
-      ${captionBox(s)}`;
+        <span class="hint">سيبها فاضية عشان إنستجرام يختار</span></div>`;
   }
 
   if (platform === 'youtube') {
     html = `${who}
+      ${captionBox(s, 'youtube')}
       <label class="block">عنوان الشورت <span class="hint">(أقصاه 100 حرف)</span>
         <input type="text" data-k="title" maxlength="100" value="${esc(s.title)}" placeholder="عنوان الفيديو على يوتيوب"></label>
       <div class="row"><label>مين يشوفه؟
@@ -358,7 +364,6 @@ function renderPanel(v) {
         <label><input type="radio" name="kids" data-k="madeForKids" value="yes" ${s.madeForKids === 'yes' ? 'checked' : ''}> أيوه</label>
       </div>
       ${toggle('addShortsTag', s.addShortsTag, 'ضيف #Shorts للوصف')}
-      ${captionBox(s, 'وصف خاص بيوتيوب')}
       ${videoSecs > 180 ? '<span class="warn">⚠️ الشورت أقصاه 3 دقايق، الفيديو ده هيتنشر كفيديو عادي</span>' : ''}`;
   }
 
@@ -373,6 +378,7 @@ function renderPanel(v) {
       html = `
         <div class="creator">${c.creator_avatar_url ? `<img src="${esc(c.creator_avatar_url)}" alt="">` : ''}
           <span>هتنشر على: <b>${u(c.creator_nickname || '')}</b> ${c.creator_username ? handle(c.creator_username) : ''}</span></div>
+        ${captionBox(s, 'tiktok')}
         ${tooLong ? `<span class="warn">⚠️ الفيديو أطول من المسموح للحساب ده (${c.max_video_post_duration_sec} ثانية)</span>` : ''}
         <div class="row"><span>طريقة النشر:</span>
           <label><input type="radio" name="ttmode" data-k="mode" value="direct" ${s.mode === 'direct' ? 'checked' : ''}> انشر مباشرة</label>
@@ -400,8 +406,7 @@ function renderPanel(v) {
             ${!s.yourBrand && !s.brandedContent ? '<span class="warn">اختار واحد على الأقل</span>' : ''}
           </div>` : ''}
         </div>
-        <span class="hint">ممكن ياخد كام دقيقة لحد ما الفيديو يظهر على الحساب.</span>`}
-        ${captionBox(s)}`;
+        <span class="hint">ممكن ياخد كام دقيقة لحد ما الفيديو يظهر على الحساب.</span>`}`;
     }
   }
   box.innerHTML = `<div class="opt-panel" data-opt="${esc(v)}">${html}</div>`;
@@ -422,6 +427,16 @@ $('#tabPanel').addEventListener('input', (e) => {
   const s = opts[box.dataset.opt];
   s[i.dataset.k] = i.value;
   if (i.dataset.k === 'title') s.titleEdited = true;
+  if (i.dataset.k === 'caption') {
+    s.capEdited = true;
+    const n = i.parentElement.querySelector('.cap-count span');
+    if (n) n.textContent = i.value.length;
+    // عنوان يوتيوب بيمشي مع أول سطر في الوصف لحد ما تعدّله بإيدك
+    if (box.dataset.opt.startsWith('youtube:') && !s.titleEdited) {
+      s.title = (i.value.split('\n').find(l => l.trim()) || '').replace(/[<>]/g, '').slice(0, 100);
+      const ti = box.querySelector('[data-k="title"]'); if (ti) ti.value = s.title;
+    }
+  }
   // نحدّث النقطة اللي على التاب من غير ما نعيد رسم الحقل اللي بتكتب فيه
   const tab = document.querySelector(`[data-tab="${CSS.escape(box.dataset.opt)}"]`);
   const need = tab?.querySelector('.need');
@@ -533,7 +548,7 @@ $('#composer').addEventListener('submit', (e) => {
   const file = videoInput.files[0];
   const targets = [...pickedSet()].map(v => {
     const platform = v.split(':')[0], accountId = v.slice(platform.length + 1);
-    const { creator, error, titleEdited, seeded, ...custom } = opts[v] || {};
+    const { creator, error, titleEdited, seeded, capEdited, ...custom } = opts[v] || {};
     return { platform, accountId, settings: setMode === 'quick' ? quickSettings(v) : custom };
   });
   if (!file) return flash('ارفع الفيديو الأول', true);
@@ -549,7 +564,8 @@ $('#composer').addEventListener('submit', (e) => {
 
   const fd = new FormData();
   fd.append('video', file);
-  fd.append('caption', $('#caption').value);
+  // في المخصص كل منصة ليها كابشنها، والكابشن الأساسي مش بيتبعت
+  fd.append('caption', setMode === 'quick' ? $('#caption').value : '');
   fd.append('targets', JSON.stringify(targets));
   if (later) fd.append('scheduledAt', new Date(when).toISOString());
 
