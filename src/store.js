@@ -16,6 +16,7 @@ function load() {
     db = {};
   }
   db.pages ??= [];   // صفحات فيسبوك + حساب إنستجرام المربوط بكل صفحة
+  db.tiktok ??= [];  // حسابات تيك توك
   db.posts ??= [];
   return db;
 }
@@ -50,6 +51,28 @@ export const store = {
   removePage(id) {
     const d = load();
     d.pages = d.pages.filter(p => p.id !== id);
+    save();
+  },
+
+  tiktokAccounts() { return load().tiktok; },
+  tiktok(id) { return load().tiktok.find(a => a.id === id); },
+  upsertTikTok(acc) {
+    const d = load();
+    const old = d.tiktok.find(a => a.id === acc.id);
+    if (old) Object.assign(old, acc, { client: old.client || acc.client });
+    else d.tiktok.push(acc);
+    save();
+  },
+  updateTikTok(id, patch) {
+    const a = this.tiktok(id);
+    if (!a) return null;
+    Object.assign(a, patch);
+    save();
+    return a;
+  },
+  removeTikTok(id) {
+    const d = load();
+    d.tiktok = d.tiktok.filter(a => a.id !== id);
     save();
   },
 

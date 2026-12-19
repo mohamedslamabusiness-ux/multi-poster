@@ -102,3 +102,23 @@ textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 
 .result .err { color: var(--bad); font-size: .8rem; }
 .result a { color: var(--accent); }
 .post-actions { display: flex; gap: .4rem; margin-top: .45rem; }
+
+/* ---------- تيك توك ---------- */
+:root { --tt: #111; }
+@media (prefers-color-scheme: dark) { :root { --tt: #fe2c55; } }
+.tog.tt:has(input:checked) { background: var(--tt); color: #fff; border-color: var(--tt); }
+.connect { display: flex; gap: .4rem; flex-wrap: wrap; }
+.tt-settings { margin: -.2rem 0 .2rem; padding: .8rem .9rem; border: 1px solid var(--line); border-top: none;
+  border-radius: 0 0 10px 10px; background: var(--bg); display: flex; flex-direction: column; gap: .55rem; font-size: .88rem; }
+.tt-creator { display: flex; align-items: center; gap: .5rem; }
+.tt-creator img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.tt-settings select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .35rem .5rem; }
+.tt-settings .opts { display: flex; gap: .9rem; flex-wrap: wrap; }
+.tt-settings label { display: inline-flex; align-items: center; gap: .35rem; }
+.tt-settings label.disabled { opacity: .5; }
+.tt-settings .sub { padding-inline-start: 1.4rem; display: flex; flex-direction: column; gap: .3rem; }
+.tt-settings .hint { color: var(--muted); font-size: .8rem; }
+.tt-settings .warn { color: var(--warn); font-size: .82rem; }
+.consent { font-size: .8rem; color: var(--muted); margin: 1rem 0 0; }
+.consent a { color: var(--accent); }
+.result .note { color: var(--muted); font-size: .8rem; }

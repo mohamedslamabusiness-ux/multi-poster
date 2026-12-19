@@ -6,7 +6,19 @@ import path from 'node:path';
 import { config } from './config.js';
 import { store, newId } from './store.js';
 import { loginUrl, exchangeCodeForPages, instagramQuota } from './meta.js';
-import { runPost, startScheduler, targetKey } from './publisher.js';
+import * as tiktok from './tiktok.js';
+import { runPost, startScheduler, targetKey, accountIdOf } from './publisher.js';
+
+const pickTikTokSettings = (s = {}) => ({
+  mode: s.mode,
+  privacy: s.privacy || null,
+  allowComment: Boolean(s.allowComment),
+  allowDuet: Boolean(s.allowDuet),
+  allowStitch: Boolean(s.allowStitch),
+  disclose: Boolean(s.disclose),
+  yourBrand: Boolean(s.yourBrand),
+  brandedContent: Boolean(s.brandedContent),
+});
 
 export function createApp() {
   const app = express();
@@ -15,7 +27,7 @@ export function createApp() {
   // كلمة سر اختيارية — مهمة لو التول هتشتغل على سيرفر على النت.
   if (config.appPassword) {
     app.use((req, res, next) => {
-      if (req.path === '/auth/meta/callback') return next();
+      if (req.path === '/auth/meta/callback' || req.path === '/auth/tiktok/callback') return next();
       const [, b64] = (req.headers.authorization || '').split(' ');
       const pass = b64 ? Buffer.from(b64, 'base64').toString().split(':').slice(1).join(':') : '';
       const ok = pass.length === config.appPassword.length &&
@@ -63,14 +75,65 @@ export function createApp() {
     }
   });
 
-  /* ---------- الحسابات ---------- */
-  const publicPage = ({ token, ...p }) => p;
-
-  app.get('/api/status', (req, res) => {
-    res.json({ metaConfigured: Boolean(config.meta.appId && config.meta.appSecret), baseUrl: config.baseUrl });
+  /* ---------- ربط حسابات تيك توك ---------- */
+  app.get('/auth/tiktok', (req, res) => {
+    if (!config.tiktok.clientKey || !config.tiktok.clientSecret) {
+      return res.status(400).send('لازم تحط TIKTOK_CLIENT_KEY و TIKTOK_CLIENT_SECRET في ملف .env الأول (شوف README).');
+    }
+    const state = crypto.randomBytes(16).toString('hex');
+    states.set(state, Date.now());
+    res.redirect(tiktok.loginUrl(state));
   });
 
-  app.get('/api/accounts', (req, res) => res.json(store.pages().map(publicPage)));
+  app.get('/auth/tiktok/callback', async (req, res) => {
+    const { code, state, error, error_description } = req.query;
+    if (error) return res.redirect(`/?error=${encodeURIComponent(error_description || error)}`);
+    if (!state || !states.has(state)) return res.redirect('/?error=' + encodeURIComponent('طلب الدخول انتهى، جرّب تاني'));
+    states.delete(state);
+    try {
+      const acc = await tiktok.exchangeCode(code);
+      store.upsertTikTok(acc);
+      res.redirect(`/?connected=tiktok`);
+    } catch (e) {
+      res.redirect('/?error=' + encodeURIComponent(e.message));
+    }
+  });
+
+  /* ---------- الحسابات ---------- */
+  const publicPage = ({ token, ...p }) => p;
+  const publicTikTok = ({ accessToken, refreshToken, ...a }) => a;
+
+  app.get('/api/status', (req, res) => {
+    res.json({
+      metaConfigured: Boolean(config.meta.appId && config.meta.appSecret),
+      tiktokConfigured: Boolean(config.tiktok.clientKey && config.tiktok.clientSecret),
+      baseUrl: config.baseUrl,
+    });
+  });
+
+  app.get('/api/accounts', (req, res) => res.json({
+    pages: store.pages().map(publicPage),
+    tiktok: store.tiktokAccounts().map(publicTikTok),
+  }));
+
+  app.patch('/api/tiktok/:id', (req, res) => {
+    const a = store.updateTikTok(req.params.id, { client: String(req.body.client || '').trim() });
+    a ? res.json(publicTikTok(a)) : res.status(404).json({ error: 'مش موجود' });
+  });
+
+  app.delete('/api/tiktok/:id', (req, res) => { store.removeTikTok(req.params.id); res.json({ ok: true }); });
+
+  // بيانات صاحب الحساب الحالية (خيارات الخصوصية، أقصى مدة، ...) — تيك توك بيطلب نعرضها قبل النشر.
+  app.get('/api/tiktok/:id/creator', async (req, res) => {
+    let a = store.tiktok(req.params.id);
+    if (!a) return res.status(404).json({ error: 'مش موجود' });
+    try {
+      a = await tiktok.ensureFreshToken(a, (fresh) => store.updateTikTok(fresh.id, fresh));
+      const info = await tiktok.creatorInfo(a);
+      store.updateTikTok(a.id, { username: info.creator_username, name: info.creator_nickname, picture: info.creator_avatar_url });
+      res.json(info);
+    } catch (e) { res.status(502).json({ error: e.message }); }
+  });
 
   app.patch('/api/accounts/:id', (req, res) => {
     const p = store.updatePage(req.params.id, { client: String(req.body.client || '').trim() });
@@ -96,7 +159,13 @@ export function createApp() {
       const targets = JSON.parse(body.targets || '[]');
       if (!Array.isArray(targets) || !targets.length) throw new Error('اختار منصة واحدة على الأقل');
       for (const t of targets) {
-        const page = store.page(t.pageId);
+        if (t.platform === 'tiktok') {
+          const acc = store.tiktok(accountIdOf(t));
+          if (!acc) throw new Error('حساب تيك توك مش موجود');
+          try { tiktok.validateSettings(t.settings); } catch (e) { throw new Error(`${acc.name || 'تيك توك'}: ${e.message}`); }
+          continue;
+        }
+        const page = store.page(accountIdOf(t));
         if (!page) throw new Error('حساب مش موجود');
         if (!['facebook', 'instagram'].includes(t.platform)) throw new Error('منصة مش مدعومة');
         if (t.platform === 'instagram' && !page.instagram) throw new Error(`صفحة ${page.name} مش مربوط بيها إنستجرام`);
@@ -109,7 +178,12 @@ export function createApp() {
       }
       const caption = String(body.caption || '');
       const captions = JSON.parse(body.captions || '{}');
-      if (caption.length > 2200 || String(captions.instagram || '').length > 2200) throw new Error('كابشن إنستجرام أقصاه 2200 حرف');
+      const effective = (pl) => (String(captions[pl] || '').trim() ? captions[pl] : caption);
+      for (const pl of ['instagram', 'tiktok']) {
+        if (targets.some(t => t.platform === pl) && String(effective(pl)).length > 2200) {
+          throw new Error(`كابشن ${pl === 'tiktok' ? 'تيك توك' : 'إنستجرام'} أقصاه 2200 حرف`);
+        }
+      }
 
       const post = store.addPost({
         id: newId(),
@@ -120,7 +194,11 @@ export function createApp() {
         caption,
         captions,
         options: { igShareToFeed: body.igShareToFeed !== 'false' },
-        targets: targets.map(t => ({ platform: t.platform, pageId: t.pageId })),
+        targets: targets.map(t => ({
+          platform: t.platform,
+          accountId: accountIdOf(t),
+          ...(t.platform === 'tiktok' ? { settings: pickTikTokSettings(t.settings) } : {}),
+        })),
         results: Object.fromEntries(targets.map(t => [targetKey(t), { status: 'pending' }])),
         scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
         status: scheduledAt ? 'scheduled' : 'queued',
@@ -170,6 +248,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   createApp().listen(config.port, () => {
     console.log(`✅ التول شغالة: ${config.baseUrl}`);
     if (!config.meta.appId) console.log('⚠️  لسه محتاج تحط بيانات تطبيق Meta في ملف .env (شوف README)');
+    if (!config.tiktok.clientKey) console.log('ℹ️  عشان تيك توك: حط بيانات تطبيق TikTok في ملف .env (شوف README)');
   });
   startScheduler();
 }

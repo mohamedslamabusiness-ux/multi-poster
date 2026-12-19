@@ -17,6 +17,13 @@ export const config = {
     ruploadBase: process.env.RUPLOAD_BASE || 'https://rupload.facebook.com',
     dialogBase: process.env.DIALOG_BASE || 'https://www.facebook.com',
   },
+  tiktok: {
+    clientKey: process.env.TIKTOK_CLIENT_KEY || '',
+    clientSecret: process.env.TIKTOK_CLIENT_SECRET || '',
+    // يتغيروا بس في الاختبارات
+    apiBase: process.env.TIKTOK_API_BASE || 'https://open.tiktokapis.com',
+    authBase: process.env.TIKTOK_AUTH_BASE || 'https://www.tiktok.com',
+  },
   dataDir: process.env.DATA_DIR || path.join(root, 'data'),
   uploadsDir: process.env.UPLOADS_DIR || path.join(root, 'uploads'),
   publicDir: path.join(root, 'public'),
@@ -34,3 +41,5 @@ export const META_SCOPES = [
   'instagram_basic',
   'instagram_content_publish',
 ];
+
+export const TIKTOK_SCOPES = ['user.info.basic', 'video.publish', 'video.upload'];

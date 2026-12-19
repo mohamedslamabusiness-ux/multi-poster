@@ -8,6 +8,8 @@ import path from 'node:path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-'));
 const calls = [];
+const statusCalls = {};
+const initBodies = [];
 let mock, app, base;
 
 function startMock() {
@@ -41,6 +43,35 @@ function startMock() {
       if (p === 'C1') return json({ status_code: 'FINISHED' });
       if (p === 'IG1/media_publish') return json({ id: 'M1' });
       if (p === 'M1') return json({ permalink: 'https://instagram.com/reel/abc' });
+      // ---------- TikTok ----------
+      const port = mock.address().port;
+      const ttOk = (data) => json({ data, error: { code: 'ok', message: '' } });
+      const body2 = (() => { try { return JSON.parse(body.toString()); } catch { return {}; } })();
+      if (p.endsWith('/init/')) initBodies.push(body2);
+      if (p === 'v2/oauth/token/') {
+        if (form.grant_type === 'refresh_token') return json({ access_token: 'TT_NEW', refresh_token: 'R2', expires_in: 86400, refresh_expires_in: 31536000, open_id: 'TT1', scope: 'user.info.basic,video.publish,video.upload' });
+        return json({ access_token: 'TT_ACCESS', refresh_token: 'R1', expires_in: 86400, refresh_expires_in: 31536000, open_id: 'TT1', scope: 'user.info.basic,video.publish,video.upload' });
+      }
+      if (p === 'v2/post/publish/creator_info/query/') return ttOk({
+        creator_avatar_url: 'https://x/a.jpg', creator_username: 'mo.tiktok', creator_nickname: 'Mo',
+        privacy_level_options: ['PUBLIC_TO_EVERYONE', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'],
+        comment_disabled: false, duet_disabled: true, stitch_disabled: false, max_video_post_duration_sec: 600,
+      });
+      if (p === 'v2/post/publish/video/init/') return ttOk({ publish_id: 'PUB_D', upload_url: `http://127.0.0.1:${port}/tt-upload/D` });
+      if (p === 'v2/post/publish/inbox/video/init/') return ttOk({ publish_id: 'PUB_I', upload_url: `http://127.0.0.1:${port}/tt-upload/I` });
+      if (p.startsWith('tt-upload/')) {
+        const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers['content-range'] || '');
+        if (req.method === 'PUT' && m && Number(m[2]) - Number(m[1]) + 1 === body.length) { res.writeHead(201); return res.end(); }
+        res.writeHead(400); return res.end('bad range');
+      }
+      if (p === 'v2/post/publish/status/fetch/') {
+        statusCalls[body2.publish_id] = (statusCalls[body2.publish_id] || 0) + 1;
+        if (statusCalls[body2.publish_id] === 1) return ttOk({ status: 'PROCESSING_UPLOAD' });
+        if (body2.publish_id === 'PUB_I') return ttOk({ status: 'SEND_TO_USER_INBOX' });
+        // رقم int64 خام زي ما تيك توك بيبعته بالظبط
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end('{"data":{"status":"PUBLISH_COMPLETE","publicaly_available_post_id":[7300000000000000001]},"error":{"code":"ok","message":""}}');
+      }
       json({ error: { message: 'not mocked: ' + p } }, 404);
     }).listen(0, '127.0.0.1', resolve);
   });
@@ -51,6 +82,7 @@ before(async () => {
   const m = `http://127.0.0.1:${mock.address().port}`;
   Object.assign(process.env, {
     META_APP_ID: 'app', META_APP_SECRET: 'sec', GRAPH_BASE: m, RUPLOAD_BASE: m, DIALOG_BASE: m,
+    TIKTOK_CLIENT_KEY: 'ttkey', TIKTOK_CLIENT_SECRET: 'ttsec', TIKTOK_API_BASE: m, TIKTOK_AUTH_BASE: m,
     DATA_DIR: path.join(tmp, 'data'), UPLOADS_DIR: path.join(tmp, 'uploads'),
     POLL_INTERVAL_MS: '10', BASE_URL: 'http://localhost:3999',
   });
@@ -84,7 +116,7 @@ test('ربط الحسابات عن طريق تسجيل الدخول', async () =
   assert.match(loc.searchParams.get('scope'), /instagram_content_publish/);
   const cb = await fetch(`${base}/auth/meta/callback?code=abc&state=${loc.searchParams.get('state')}`, { redirect: 'manual' });
   assert.equal(cb.headers.get('location'), '/?connected=3');
-  const accounts = await (await fetch(`${base}/api/accounts`)).json();
+  const { pages: accounts } = await (await fetch(`${base}/api/accounts`)).json();
   assert.equal(accounts.length, 3);
   assert.ok(accounts.every(a => !('token' in a)), 'التوكنات متطلعش للمتصفح');
   assert.equal(accounts[0].instagram.username, 'me_ig');
@@ -158,4 +190,101 @@ test('الجدولة', async () => {
   await fetch(`${base}/api/posts/${id}/publish-now`, { method: 'POST' });
   p = await waitFor(id, ['done', 'failed']);
   assert.equal(p.status, 'done');
+});
+
+/* ---------------- تيك توك ---------------- */
+
+const ttTarget = (settings) => ({ platform: 'tiktok', accountId: 'TT1', settings });
+const direct = { mode: 'direct', privacy: 'PUBLIC_TO_EVERYONE', allowComment: true, allowDuet: true, allowStitch: false };
+
+test('ربط حساب تيك توك', async () => {
+  const r = await fetch(`${base}/auth/tiktok`, { redirect: 'manual' });
+  const loc = new URL(r.headers.get('location'));
+  assert.equal(loc.pathname, '/v2/auth/authorize/');
+  assert.equal(loc.searchParams.get('client_key'), 'ttkey');
+  assert.match(loc.searchParams.get('scope'), /video\.publish/);
+  assert.equal(loc.searchParams.get('redirect_uri'), 'http://localhost:3999/auth/tiktok/callback');
+  const cb = await fetch(`${base}/auth/tiktok/callback?code=c1&state=${loc.searchParams.get('state')}`, { redirect: 'manual' });
+  assert.equal(cb.headers.get('location'), '/?connected=tiktok');
+  const { tiktok } = await (await fetch(`${base}/api/accounts`)).json();
+  assert.equal(tiktok.length, 1);
+  assert.equal(tiktok[0].username, 'mo.tiktok');
+  assert.ok(!('accessToken' in tiktok[0]) && !('refreshToken' in tiktok[0]), 'التوكنات متطلعش للمتصفح');
+  const creator = await (await fetch(`${base}/api/tiktok/TT1/creator`)).json();
+  assert.deepEqual(creator.privacy_level_options, ['PUBLIC_TO_EVERYONE', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY']);
+});
+
+test('نشر مباشر على تيك توك مع فيسبوك في نفس البوست', async () => {
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({
+    caption: 'أساسي', captions: { tiktok: 'كابشن تيك توك #fyp' },
+    targets: [{ platform: 'facebook', accountId: 'P1' }, ttTarget(direct)],
+  }) });
+  assert.equal(r.status, 201, JSON.stringify(await r.clone().json()));
+  const p = await waitFor((await r.json()).id, ['done', 'partial', 'failed']);
+  assert.equal(p.status, 'done', JSON.stringify(p.results));
+  assert.equal(p.results['tiktok:TT1'].url, 'https://www.tiktok.com/@mo.tiktok/video/7300000000000000001');
+
+  const init = calls.find(c => c.p === 'v2/post/publish/video/init/');
+  assert.equal(init.headers.authorization, 'Bearer TT_ACCESS');
+  const up = calls.find(c => c.p === 'tt-upload/D');
+  assert.equal(up.headers['content-range'], 'bytes 0-49999/50000');
+});
+
+test('إعدادات تيك توك بتتبعت صح (والخصائص المقفولة من صاحب الحساب بتفضل مقفولة)', async () => {
+  const init = initBodies.find(b => b.post_info);
+  assert.equal(init.post_info.title, 'كابشن تيك توك #fyp');
+  assert.equal(init.post_info.privacy_level, 'PUBLIC_TO_EVERYONE');
+  assert.equal(init.post_info.disable_comment, false);
+  assert.equal(init.post_info.disable_duet, true, 'Duet مقفول من صاحب الحساب');
+  assert.equal(init.post_info.disable_stitch, true, 'Stitch مش متعلّم');
+  assert.equal(init.source_info.source, 'FILE_UPLOAD');
+  assert.equal(init.source_info.video_size, 50000);
+  assert.equal(init.source_info.total_chunk_count, 1);
+});
+
+test('إرسال كمسودة لتطبيق تيك توك', async () => {
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ttTarget({ mode: 'inbox' })] }) });
+  const p = await waitFor((await r.json()).id, ['done', 'failed']);
+  assert.equal(p.status, 'done', JSON.stringify(p.results));
+  assert.match(p.results['tiktok:TT1'].note, /تطبيق تيك توك/);
+  assert.ok(calls.some(c => c.p === 'v2/post/publish/inbox/video/init/'));
+});
+
+test('التحقق من إعدادات تيك توك', async () => {
+  const post = (settings) => fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ttTarget(settings)] }) });
+  let r = await post({ mode: 'direct' });
+  assert.match((await r.json()).error, /مين يشوف/);
+  r = await post({ ...direct, privacy: 'SELF_ONLY', disclose: true, brandedContent: true });
+  assert.match((await r.json()).error, /مينفعش/);
+  r = await post({ ...direct, disclose: true });
+  assert.match((await r.json()).error, /اختار/);
+  r = await post({});
+  assert.equal(r.status, 400);
+});
+
+test('خصوصية مش متاحة للحساب بتفشل برسالة واضحة', async () => {
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ttTarget({ ...direct, privacy: 'MUTUAL_FOLLOW_FRIENDS' })] }) });
+  const p = await waitFor((await r.json()).id, ['done', 'failed']);
+  assert.equal(p.status, 'failed');
+  assert.match(p.results['tiktok:TT1'].error, /مش متاح للحساب/);
+});
+
+test('التوكن بيتجدد لوحده لما يخلص', async () => {
+  const db = path.join(tmp, 'data', 'db.json');
+  const { store } = await import('../src/store.js');
+  store.updateTikTok('TT1', { expiresAt: new Date(Date.now() - 1000).toISOString() });
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ttTarget({ mode: 'inbox' })] }) });
+  const p = await waitFor((await r.json()).id, ['done', 'failed']);
+  assert.equal(p.status, 'done', JSON.stringify(p.results));
+  assert.ok(calls.some(c => c.p === 'v2/oauth/token/' && c.form.grant_type === 'refresh_token' && c.form.refresh_token === 'R1'));
+  assert.equal(JSON.parse(fs.readFileSync(db, 'utf8')).tiktok[0].accessToken, 'TT_NEW');
+});
+
+test('تقسيم الفيديوهات الكبيرة لأجزاء', async () => {
+  const { chunkPlan } = await import('../src/tiktok.js');
+  const MB = 1024 * 1024;
+  assert.deepEqual(chunkPlan(30 * MB), { chunkSize: 30 * MB, count: 1 });
+  const big = chunkPlan(205 * MB);
+  assert.equal(big.count, 20);
+  assert.ok(205 * MB - (big.count - 1) * big.chunkSize <= 128 * MB, 'آخر جزء أقل من 128 ميجا');
 });

@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import { store } from './store.js';
 import { config } from './config.js';
 import { publishFacebookReel, publishInstagramReel } from './meta.js';
+import { publishTikTok, ensureFreshToken } from './tiktok.js';
 
 const running = new Set();
 
-export const targetKey = (t) => `${t.platform}:${t.pageId}`;
+export const accountIdOf = (t) => t.accountId ?? t.pageId; // pageId: بوستات المرحلة الأولى
+export const targetKey = (t) => `${t.platform}:${accountIdOf(t)}`;
 
 function captionFor(post, platform) {
   const c = post.captions?.[platform];
@@ -18,23 +20,25 @@ async function runTarget(post, target) {
   const set = (patch) => store.updatePost(post.id, p => {
     p.results[key] = { ...p.results[key], ...patch, updatedAt: new Date().toISOString() };
   });
-  const page = store.page(target.pageId);
-  if (!page) { set({ status: 'failed', error: 'الصفحة اتشالت من التول' }); return; }
-
   set({ status: 'running', step: 'بيبدأ', error: null });
   try {
-    const args = {
-      page,
-      filePath: post.videoPath,
-      caption: captionFor(post, target.platform),
-      onStep: (step) => set({ step }),
-    };
-    const r = target.platform === 'facebook'
-      ? await publishFacebookReel(args)
-      : target.platform === 'instagram'
-        ? await publishInstagramReel({ ...args, shareToFeed: post.options?.igShareToFeed !== false })
-        : (() => { throw new Error(`منصة مش مدعومة: ${target.platform}`); })();
-    set({ status: 'done', step: null, remoteId: r.remoteId, url: r.url });
+    const caption = captionFor(post, target.platform);
+    const onStep = (step) => set({ step });
+    let r;
+    if (target.platform === 'tiktok') {
+      let account = store.tiktok(accountIdOf(target));
+      if (!account) throw new Error('حساب تيك توك اتشال من التول');
+      account = await ensureFreshToken(account, (fresh) => store.updateTikTok(fresh.id, fresh));
+      r = await publishTikTok({ account, filePath: post.videoPath, caption, settings: target.settings, onStep });
+    } else {
+      const page = store.page(accountIdOf(target));
+      if (!page) throw new Error('الصفحة اتشالت من التول');
+      const args = { page, filePath: post.videoPath, caption, onStep };
+      if (target.platform === 'facebook') r = await publishFacebookReel(args);
+      else if (target.platform === 'instagram') r = await publishInstagramReel({ ...args, shareToFeed: post.options?.igShareToFeed !== false });
+      else throw new Error(`منصة مش مدعومة: ${target.platform}`);
+    }
+    set({ status: 'done', step: null, remoteId: r.remoteId, url: r.url, note: r.note || null });
   } catch (e) {
     console.error(`[${key}] ${e.message}`, e.details || '');
     set({ status: 'failed', step: null, error: e.message });

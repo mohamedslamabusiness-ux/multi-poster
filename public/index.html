@@ -18,7 +18,7 @@
     <nav class="platforms">
       <span class="pill on">فيسبوك</span>
       <span class="pill on">إنستجرام</span>
-      <span class="pill soon" title="المرحلة التانية">تيك توك · قريب</span>
+      <span class="pill on">تيك توك</span>
       <span class="pill soon" title="المرحلة التالتة">يوتيوب شورتس · قريب</span>
     </nav>
   </header>
@@ -51,6 +51,8 @@
             <textarea id="capFacebook" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
           <label class="field"><span>إنستجرام</span>
             <textarea id="capInstagram" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+          <label class="field"><span>تيك توك</span>
+            <textarea id="capTiktok" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
         </details>
 
         <div class="field">
@@ -66,6 +68,7 @@
           <input type="datetime-local" id="scheduledAt" hidden>
         </div>
 
+        <p class="consent" id="ttConsent" hidden></p>
         <button type="submit" class="btn primary" id="submit">انشر</button>
         <div class="progress" id="uploadProgress" hidden><div></div></div>
       </form>
@@ -75,9 +78,12 @@
       <section class="card">
         <div class="row-between">
           <h2>الحسابات</h2>
-          <a class="btn" href="/auth/meta" id="connectBtn">+ ربط فيسبوك وإنستجرام</a>
+          <span class="connect">
+            <a class="btn" href="/auth/meta">+ فيسبوك وإنستجرام</a>
+            <a class="btn" href="/auth/tiktok">+ تيك توك</a>
+          </span>
         </div>
-        <p class="muted small" id="setupHint" hidden>لسه محتاج تحط بيانات تطبيق Meta في ملف <code>.env</code> — الخطوات في README.</p>
+        <p class="muted small" id="setupHint" hidden></p>
         <div id="accounts"></div>
       </section>
 
