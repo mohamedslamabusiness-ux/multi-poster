@@ -384,3 +384,14 @@ textarea { unicode-bidi: plaintext; }
 html[lang="en"] body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; }
 [dir="ltr"] .tentacle { transform: scaleY(-1); }
 [dir="ltr"] .login .login-t { transform: rotate(8deg); }
+
+/* ---------- صفحتي الخصوصية والشروط ---------- */
+.legal-wrap { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 16px; }
+.legal-nav { display: flex; justify-content: space-between; align-items: center; font-size: .9rem; }
+.legal-nav a { color: var(--muted); }
+.legal article h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.01em; margin-bottom: .4rem; }
+.legal article h2 { font-size: 1rem; margin: 1.3rem 0 .4rem; }
+.legal article p, .legal article li { color: var(--ink-2); font-size: .93rem; }
+.legal article ul { padding-inline-start: 1.2rem; margin: .3rem 0; display: grid; gap: .3rem; }
+.legal article a { text-decoration: underline; text-underline-offset: 2px; }
+.legal article[lang="en"] { font-family: "Inter", system-ui, sans-serif; }

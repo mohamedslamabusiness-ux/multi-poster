@@ -8,6 +8,7 @@ export const config = {
   // على Render بنستخدم اللينك اللي هو بيديه للسيرفر لو BASE_URL مش متحدد.
   baseUrl: (process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/$/, ''),
   appPassword: process.env.APP_PASSWORD || '',
+  contactEmail: process.env.CONTACT_EMAIL || '',
   sessionSecret: process.env.SESSION_SECRET || '',
   isHosted: Boolean(process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.NODE_ENV === 'production'),
   meta: {

@@ -33,6 +33,11 @@ test('من غير دخول: الصفحات بتروح لصفحة الدخول و
   assert.equal((await fetch(`${base}/login`)).status, 200);
   assert.equal((await fetch(`${base}/style.css`)).status, 200);
   assert.equal(await (await fetch(`${base}/healthz`)).text(), 'ok');
+  for (const p of ['/privacy', '/terms']) {
+    const res = await fetch(base + p, { redirect: 'manual' });
+    assert.equal(res.status, 200, p + ' لازم تبقى مفتوحة');
+    assert.match(await res.text(), /Octopus/);
+  }
 });
 
 test('كلمة سر غلط بترفض', async () => {

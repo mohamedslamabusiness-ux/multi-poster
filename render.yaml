@@ -23,9 +23,13 @@ services:
         generateValue: true
       - key: APP_PASSWORD
         sync: false
+      - key: CONTACT_EMAIL
+        sync: false
       - key: META_APP_ID
         sync: false
       - key: META_APP_SECRET
+        sync: false
+      - key: META_CONFIG_ID
         sync: false
       - key: TIKTOK_CLIENT_KEY
         sync: false

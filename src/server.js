@@ -9,6 +9,7 @@ import { loginUrl, exchangeCodeForPages, instagramQuota } from './meta.js';
 import * as tiktok from './tiktok.js';
 import * as youtube from './youtube.js';
 import { installAuth } from './auth.js';
+import { legalPage } from './legal.js';
 import { runPost, startScheduler, targetKey, accountIdOf } from './publisher.js';
 
 const cap = (s) => String(s?.caption || '');
@@ -63,6 +64,9 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.use(express.urlencoded({ extended: false }));
   app.get('/healthz', (req, res) => res.send('ok'));
+  // سياسة الخصوصية والشروط مفتوحين من غير دخول (المنصات بتطلب لينكاتهم)
+  app.get('/privacy', (req, res) => res.type('html').send(legalPage('privacy')));
+  app.get('/terms', (req, res) => res.type('html').send(legalPage('terms')));
   installAuth(app);
 
   app.use(express.static(config.publicDir));
