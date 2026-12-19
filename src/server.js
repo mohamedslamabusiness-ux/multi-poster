@@ -328,7 +328,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error('❌ التول شغالة على سيرفر على النت من غير كلمة سر. حط APP_PASSWORD في الإعدادات وشغّلها تاني.');
     process.exit(1);
   }
-  createApp().listen(config.port, () => {
+  // على الجهاز: مفتوحة من الجهاز ده بس. على سيرفر: مفتوحة للنت (ومحمية بكلمة السر).
+  const host = process.env.HOST || (config.isHosted ? '0.0.0.0' : '127.0.0.1');
+  createApp().listen(config.port, host, () => {
     console.log(`✅ التول شغالة: ${config.baseUrl}`);
     if (!config.meta.appId) console.log('⚠️  لسه محتاج تحط بيانات تطبيق Meta في ملف .env (شوف README)');
     if (!config.tiktok.clientKey) console.log('ℹ️  عشان تيك توك: حط بيانات تطبيق TikTok في ملف .env (شوف README)');
