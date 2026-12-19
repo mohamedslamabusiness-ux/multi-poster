@@ -112,7 +112,9 @@ export async function exchangeCodeForPages(code) {
 
 /* ---------------- فيسبوك ريلز ---------------- */
 
-export async function publishFacebookReel({ page, filePath, caption, onStep = () => {} }) {
+// إعدادات فيسبوك: { mode: 'publish' | 'draft', title }
+export async function publishFacebookReel({ page, filePath, caption, settings = {}, onStep = () => {} }) {
+  const draft = settings.mode === 'draft';
   onStep('بيبدأ الرفع');
   const start = await graphPost(`${page.id}/video_reels`, {
     upload_phase: 'start',
@@ -124,12 +126,13 @@ export async function publishFacebookReel({ page, filePath, caption, onStep = ()
   onStep('بيرفع الفيديو');
   await uploadBinary(uploadUrl, page.token, filePath);
 
-  onStep('بينشر');
+  onStep(draft ? 'بيحفظ المسودة' : 'بينشر');
   await graphPost(`${page.id}/video_reels`, {
     upload_phase: 'finish',
     video_id: videoId,
-    video_state: 'PUBLISHED',
+    video_state: draft ? 'DRAFT' : 'PUBLISHED',
     description: caption || '',
+    ...(settings.title ? { title: settings.title } : {}),
     access_token: page.token,
   });
 
@@ -143,15 +146,19 @@ export async function publishFacebookReel({ page, filePath, caption, onStep = ()
       const err = st.processing_phase?.errors?.[0]?.message || st.publishing_phase?.errors?.[0]?.message || 'فيسبوك رفض الفيديو';
       throw new MetaError(err, { videoId, status: st });
     }
-    if (st.publishing_phase?.status === 'complete') break;
+    if (!draft && st.publishing_phase?.status === 'complete') break;
+    if (draft && (st.processing_phase?.status === 'complete' || st.video_status === 'ready')) break;
     await sleep(config.pollIntervalMs);
   }
+  if (draft) return { remoteId: videoId, url: null, note: 'اتحفظ مسودة — تقدر تنشره من Meta Business Suite' };
   return { remoteId: videoId, url: `https://www.facebook.com/reel/${videoId}` };
 }
 
 /* ---------------- إنستجرام ريلز ---------------- */
 
-export async function publishInstagramReel({ page, filePath, caption, shareToFeed = true, onStep = () => {} }) {
+// إعدادات إنستجرام: { shareToFeed, trial, trialGraduation: 'MANUAL'|'SS_PERFORMANCE', collaborators: [], coverSec }
+export async function publishInstagramReel({ page, filePath, caption, settings = {}, onStep = () => {} }) {
+  const trial = Boolean(settings.trial);
   if (!page.instagram) throw new MetaError('الصفحة دي مش مربوط بيها حساب إنستجرام Business/Creator');
   const igId = page.instagram.id;
 
@@ -160,7 +167,12 @@ export async function publishInstagramReel({ page, filePath, caption, shareToFee
     media_type: 'REELS',
     upload_type: 'resumable',
     caption: caption || '',
-    share_to_feed: String(shareToFeed),
+    // الـ Trial Reel بيظهر الأول لغير المتابعين، فمبنبعتش share_to_feed معاه.
+    ...(trial
+      ? { trial_params: JSON.stringify({ graduation_strategy: settings.trialGraduation === 'SS_PERFORMANCE' ? 'SS_PERFORMANCE' : 'MANUAL' }) }
+      : { share_to_feed: String(settings.shareToFeed !== false) }),
+    ...(settings.collaborators?.length ? { collaborators: JSON.stringify(settings.collaborators) } : {}),
+    ...(settings.coverSec > 0 ? { thumb_offset: String(Math.round(settings.coverSec * 1000)) } : {}),
     access_token: page.token,
   });
   const containerId = container.id;
@@ -187,7 +199,7 @@ export async function publishInstagramReel({ page, filePath, caption, shareToFee
   try {
     url = (await graphGet(pub.id, { fields: 'permalink', access_token: page.token })).permalink || null;
   } catch { /* اللينك مش أساسي */ }
-  return { remoteId: pub.id, url };
+  return { remoteId: pub.id, url, note: trial ? 'اتنشر كـ Trial Reel (بيظهر لغير المتابعين الأول)' : null };
 }
 
 export async function instagramQuota(page) {

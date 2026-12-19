@@ -51,17 +51,7 @@
         <div class="step">
           <div class="step-label"><span>٢</span>الكابشن</div>
           <textarea name="caption" id="caption" rows="5" placeholder="اكتب الكابشن والهاشتاجات…" aria-label="الكابشن"></textarea>
-          <div class="under"><details class="custom">
-            <summary>كابشن مختلف لكل منصة</summary>
-            <label class="field"><span>فيسبوك</span>
-              <textarea id="capFacebook" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-            <label class="field"><span>إنستجرام</span>
-              <textarea id="capInstagram" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-            <label class="field"><span>تيك توك</span>
-              <textarea id="capTiktok" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-            <label class="field"><span>يوتيوب (الوصف)</span>
-              <textarea id="capYoutube" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-          </details><small class="count"><span id="capCount">0</span> / 2200</small></div>
+          <div class="under"><span class="muted small">تقدر تكتب كابشن مختلف لأي منصة من إعداداتها تحت.</span><small class="count"><span id="capCount">0</span> / 2200</small></div>
         </div>
 
         <div class="step">
@@ -76,8 +66,13 @@
               <ul role="listbox" id="csList"></ul>
             </div>
           </div>
-          <div id="targets" class="targets"></div>
+          <div id="targets" class="tiles" role="group" aria-label="المنصات"></div>
           <p class="pick-summary" id="pickSummary"></p>
+          <div class="settings" id="settings" hidden>
+            <div class="settings-head">إعدادات كل منصة</div>
+            <div class="tabs" role="tablist" id="tabs"></div>
+            <div class="tab-panel" id="tabPanel" role="tabpanel"></div>
+          </div>
         </div>
 
         <div class="step">
@@ -87,7 +82,6 @@
             <label><input type="radio" name="when" value="later"><span>حدد معاد</span></label>
           </div>
           <input type="datetime-local" id="scheduledAt" hidden aria-label="معاد النشر">
-          <label class="check" id="igFeedRow"><input type="checkbox" id="igFeed" checked> اعرض ريل إنستجرام في الفيد كمان</label>
         </div>
 
         <p class="consent" id="ttConsent" hidden></p>

@@ -103,6 +103,9 @@ $('#csSearch').addEventListener('keydown', (e) => {
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('#clientSelect')) openClientList(false); });
 
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m5 12 5 5L20 7"/></svg>';
+let activeTab = null;
+
 function renderTargets({ selectAll = false } = {}) {
   const all = clients();
   if (!all.length) {
@@ -118,16 +121,13 @@ function renderTargets({ selectAll = false } = {}) {
   const checked = selectAll ? new Set(items.filter(i => !i.disabled).map(i => `${i.platform}:${i.id}`)) : pickedSet();
   $('#targets').innerHTML = items.map(i => {
     const v = `${i.platform}:${i.id}`;
-    const panel = (i.platform === 'tiktok' || i.platform === 'youtube') ? `<div class="opt-panel" data-opt="${esc(v)}" hidden></div>` : '';
-    return `<div class="acct ${i.disabled ? 'disabled' : ''}">
-      <label class="acct-row">
-        <input type="checkbox" value="${esc(v)}" ${i.disabled ? 'disabled' : ''} ${checked.has(v) ? 'checked' : ''}>
-        <span class="pic">${ICON[i.platform]}</span>
-        <span class="acct-txt"><b>${PLATFORM[i.platform]}</b><small>${i.sub}</small></span>
-        <span class="switch" aria-hidden="true"></span>
-      </label>${panel}</div>`;
+    return `<label class="tile ${i.disabled ? 'disabled' : ''}" ${i.disabled ? `title="${i.sub.replace(/<[^>]+>/g, '')}"` : ''}>
+      <input type="checkbox" value="${esc(v)}" ${i.disabled ? 'disabled' : ''} ${checked.has(v) ? 'checked' : ''}>
+      <span class="tile-top"><span class="pic">${ICON[i.platform]}</span><span class="tick" aria-hidden="true">${TICK}</span></span>
+      <span class="tile-txt"><b>${PLATFORM[i.platform]}</b><small>${i.sub}</small></span>
+    </label>`;
   }).join('');
-  for (const v of checked) if (/^(tiktok|youtube):/.test(v)) openPanel(v);
+  for (const v of checked) initOpts(v);
   updatePicked();
 }
 
@@ -136,114 +136,213 @@ const pickedSet = () => new Set([...document.querySelectorAll('#targets input[ty
 function updatePicked() {
   const picked = [...pickedSet()];
   $('#pickSummary').innerHTML = picked.length
-    ? `هتنشر على <b>${picked.length}</b> ${picked.length === 1 ? 'حساب' : 'حسابات'}: ` + picked.map(v => PLATFORM[v.split(':')[0]]).join('، ')
+    ? `هتنشر على <b>${picked.length}</b> ${picked.length === 1 ? 'حساب' : 'حسابات'}`
     : (currentClient ? 'اختار منصة واحدة على الأقل.' : '');
-  $('#igFeedRow').hidden = !picked.some(v => v.startsWith('instagram:'));
+  renderTabs();
   updateConsent();
 }
 
 $('#targets').addEventListener('change', (e) => {
   const i = e.target;
-  if (i.matches('.acct-row input')) {
-    if (/^(tiktok|youtube):/.test(i.value)) {
-      if (i.checked) openPanel(i.value);
-      else document.querySelector(`[data-opt="${CSS.escape(i.value)}"]`).hidden = true;
-    }
-    updatePicked();
-    return;
+  if (!i.matches('input[value]')) return;
+  if (i.checked) { initOpts(i.value); activeTab = i.value; }
+  updatePicked();
+});
+
+/* ---------- إعدادات كل منصة (تابات) ---------- */
+const nameOf = (v) => {
+  const [platform, id] = [v.split(':')[0], v.slice(v.indexOf(':') + 1)];
+  if (platform === 'tiktok') { const a = tiktoks.find(x => x.id === id); return a?.username ? '@' + a.username : a?.name; }
+  if (platform === 'youtube') return youtubes.find(x => x.id === id)?.name;
+  const p = pages.find(x => x.id === id);
+  return platform === 'instagram' ? (p?.instagram ? '@' + p.instagram.username : '') : p?.name;
+};
+
+function initOpts(v) {
+  const platform = v.split(':')[0], id = v.slice(platform.length + 1);
+  if (opts[v]) return;
+  if (platform === 'facebook') opts[v] = { caption: '', mode: 'publish', title: '' };
+  if (platform === 'instagram') opts[v] = { caption: '', shareToFeed: true, trial: false, trialGraduation: 'MANUAL', collaborators: '', coverSec: '' };
+  if (platform === 'youtube') opts[v] = { caption: '', title: defaultTitle(), privacy: 'public', madeForKids: '', addShortsTag: true };
+  if (platform === 'tiktok') {
+    opts[v] = { caption: '', mode: 'direct', privacy: '', allowComment: false, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
+    api(`/api/tiktok/${id}/creator`)
+      .then(c => { opts[v].creator = c; opts[v].error = null; })
+      .catch(e => { opts[v].error = e.message; })
+      .finally(() => { renderTabs(); });
   }
-  const box = i.closest('.opt-panel');
+}
+
+// الحاجات الناقصة اللي لازم تتملا قبل النشر
+function missing(v) {
+  const s = opts[v] || {};
+  if (v.startsWith('tiktok:')) {
+    if (s.error) return s.error;
+    if (!s.creator) return 'بيجيب بيانات الحساب';
+    if (s.mode === 'direct' && !s.privacy) return 'اختار مين يشوف الفيديو';
+    if (s.mode === 'direct' && s.disclose && !s.yourBrand && !s.brandedContent) return 'اختار نوع الإعلان';
+  }
+  if (v.startsWith('youtube:')) {
+    if (!String(s.title || '').trim()) return 'اكتب عنوان للشورت';
+    if (!s.madeForKids) return 'حدد هل الفيديو معمول للأطفال';
+  }
+  if (v.startsWith('instagram:')) {
+    const n = String(s.collaborators || '').split(/[\s,،]+/).filter(Boolean).length;
+    if (n > 3) return 'إنستجرام بيسمح بـ 3 Collaborators بس';
+  }
+  return null;
+}
+
+function renderTabs() {
+  const picked = [...pickedSet()];
+  $('#settings').hidden = !picked.length;
+  if (!picked.length) return;
+  if (!picked.includes(activeTab)) activeTab = picked[0];
+  $('#tabs').innerHTML = picked.map(v => {
+    const p = v.split(':')[0];
+    return `<button type="button" class="tab" role="tab" data-tab="${esc(v)}" aria-selected="${v === activeTab}" title="${esc(nameOf(v) || '')}">
+      ${ICON[p]}<span>${PLATFORM[p]}</span>${missing(v) ? '<span class="need" title="ناقص حاجة"></span>' : ''}</button>`;
+  }).join('');
+  renderPanel(activeTab);
+}
+
+$('#tabs').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab]');
+  if (!t) return;
+  activeTab = t.dataset.tab;
+  renderTabs();
+});
+
+const defaultTitle = () => ($('#caption').value.split('\n').find(l => l.trim()) || '').replace(/[<>]/g, '').slice(0, 100);
+const toggle = (k, on, title, sub = '') => `<label class="toggle"><span class="t-txt"><span>${title}</span>${sub ? `<small>${sub}</small>` : ''}</span>
+  <input type="checkbox" data-k="${k}" ${on ? 'checked' : ''}><span class="switch" aria-hidden="true"></span></label>`;
+const captionBox = (s, label = 'كابشن خاص بالمنصة دي') => `<label class="block">${label} <span class="hint">(اختياري — لو فاضي هيستخدم الكابشن الأساسي)</span>
+  <textarea data-k="caption" rows="3" placeholder="${esc($('#caption').value.split('\n')[0] || 'الكابشن الأساسي')}">${esc(s.caption)}</textarea></label>`;
+
+function renderPanel(v) {
+  const box = $('#tabPanel');
+  if (!v || !opts[v]) { box.innerHTML = ''; return; }
+  const s = opts[v], platform = v.split(':')[0];
+  const who = nameOf(v) ? `<div class="creator">هتنشر على: <b>${esc(nameOf(v))}</b></div>` : '';
+  let html = '';
+
+  if (platform === 'facebook') {
+    html = `${who}
+      <div class="row"><span>نوع النشر:</span>
+        <label><input type="radio" name="fbmode" data-k="mode" value="publish" ${s.mode === 'publish' ? 'checked' : ''}> انشر ريل</label>
+        <label><input type="radio" name="fbmode" data-k="mode" value="draft" ${s.mode === 'draft' ? 'checked' : ''}> احفظه مسودة</label>
+      </div>
+      ${s.mode === 'draft' ? '<span class="hint">الريل هيتحفظ مسودة على الصفحة، وتقدر تراجعه وتنشره من Meta Business Suite.</span>' : ''}
+      <label class="block">عنوان الريل <span class="hint">(اختياري)</span>
+        <input type="text" data-k="title" maxlength="255" value="${esc(s.title)}" placeholder="عنوان يظهر مع الريل"></label>
+      ${captionBox(s)}
+      ${videoSecs > 90 ? '<span class="warn">⚠️ ريلز فيسبوك أقصاها 90 ثانية</span>' : ''}`;
+  }
+
+  if (platform === 'instagram') {
+    html = `${who}
+      <div class="group">
+        ${toggle('trial', s.trial, 'انشره كـ Trial Reel', 'بيظهر الأول للناس اللي مش متابعينك، عشان تجرّب المحتوى من غير ما يبان لمتابعينك')}
+        ${s.trial ? `<div class="sub">
+          <label><input type="radio" name="grad" data-k="trialGraduation" value="MANUAL" ${s.trialGraduation === 'MANUAL' ? 'checked' : ''}> أنا هقرر من التطبيق أنشره للمتابعين ولا لأ</label>
+          <label><input type="radio" name="grad" data-k="trialGraduation" value="SS_PERFORMANCE" ${s.trialGraduation === 'SS_PERFORMANCE' ? 'checked' : ''}> انشره للمتابعين لوحده لو أداؤه كويس</label>
+          <span class="hint">لازم الحساب يكون Professional وإنستجرام فاتحله خاصية Trial Reels.</span>
+        </div>` : ''}
+      </div>
+      ${s.trial ? '' : toggle('shareToFeed', s.shareToFeed, 'اعرضه في الفيد كمان', 'الريل يظهر في البروفايل والفيد مش في تاب الريلز بس')}
+      <label class="block">Collaborators <span class="hint">(اختياري — لحد 3 حسابات، افصل بينهم بمسافة)</span>
+        <input type="text" data-k="collaborators" dir="ltr" value="${esc(s.collaborators)}" placeholder="@brand @creator"></label>
+      <div class="row"><label>صورة الغلاف من الثانية:
+        <input type="number" data-k="coverSec" min="0" step="0.5" value="${esc(s.coverSec)}" placeholder="0"></label>
+        <span class="hint">سيبها فاضية عشان إنستجرام يختار</span></div>
+      ${captionBox(s)}`;
+  }
+
+  if (platform === 'youtube') {
+    html = `${who}
+      <label class="block">عنوان الشورت <span class="hint">(أقصاه 100 حرف)</span>
+        <input type="text" data-k="title" maxlength="100" value="${esc(s.title)}" placeholder="عنوان الفيديو على يوتيوب"></label>
+      <div class="row"><label>مين يشوفه؟
+        <select data-k="privacy">
+          <option value="public" ${s.privacy === 'public' ? 'selected' : ''}>عام (Public)</option>
+          <option value="unlisted" ${s.privacy === 'unlisted' ? 'selected' : ''}>باللينك بس (Unlisted)</option>
+          <option value="private" ${s.privacy === 'private' ? 'selected' : ''}>خاص (Private)</option>
+        </select></label></div>
+      <div class="row"><span>الفيديو معمول للأطفال؟</span>
+        <label><input type="radio" name="kids" data-k="madeForKids" value="no" ${s.madeForKids === 'no' ? 'checked' : ''}> لا</label>
+        <label><input type="radio" name="kids" data-k="madeForKids" value="yes" ${s.madeForKids === 'yes' ? 'checked' : ''}> أيوه</label>
+      </div>
+      ${toggle('addShortsTag', s.addShortsTag, 'ضيف #Shorts للوصف')}
+      ${captionBox(s, 'وصف خاص بيوتيوب')}
+      ${videoSecs > 180 ? '<span class="warn">⚠️ الشورت أقصاه 3 دقايق، الفيديو ده هيتنشر كفيديو عادي</span>' : ''}`;
+  }
+
+  if (platform === 'tiktok') {
+    const c = s.creator;
+    if (s.error) html = `<span class="warn">⚠️ ${esc(s.error)}</span>`;
+    else if (!c) html = '<span class="hint">بيجيب بيانات الحساب من تيك توك…</span>';
+    else {
+      const tooLong = videoSecs && c.max_video_post_duration_sec && videoSecs > c.max_video_post_duration_sec;
+      const inter = (key, label, disabled) => `<label class="${disabled ? 'disabled' : ''}" title="${disabled ? 'صاحب الحساب قافل الخاصية دي من إعدادات تيك توك' : ''}">
+          <input type="checkbox" data-k="${key}" ${s[key] && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
+      html = `
+        <div class="creator">${c.creator_avatar_url ? `<img src="${esc(c.creator_avatar_url)}" alt="">` : ''}
+          <span>هتنشر على: <b>${esc(c.creator_nickname || '')}</b> ${c.creator_username ? handle(c.creator_username) : ''}</span></div>
+        ${tooLong ? `<span class="warn">⚠️ الفيديو أطول من المسموح للحساب ده (${c.max_video_post_duration_sec} ثانية)</span>` : ''}
+        <div class="row"><span>طريقة النشر:</span>
+          <label><input type="radio" name="ttmode" data-k="mode" value="direct" ${s.mode === 'direct' ? 'checked' : ''}> انشر مباشرة</label>
+          <label><input type="radio" name="ttmode" data-k="mode" value="inbox" ${s.mode === 'inbox' ? 'checked' : ''}> ابعته مسودة لتطبيق تيك توك</label>
+        </div>
+        ${s.mode === 'inbox' ? `<span class="hint">الفيديو هيوصلك إشعار في تطبيق تيك توك، تكمّل منه وتدوس نشر. دي الطريقة اللي بتنشر عام لحد ما تيك توك يوافق على التطبيق.</span>` : `
+        <div class="row"><label>مين يشوف الفيديو؟
+          <select data-k="privacy">
+            <option value="" ${!s.privacy ? 'selected' : ''} disabled>اختار…</option>
+            ${(c.privacy_level_options || []).map(o => {
+              const blocked = o === 'SELF_ONLY' && s.disclose && s.brandedContent;
+              return `<option value="${esc(o)}" ${s.privacy === o ? 'selected' : ''} ${blocked ? 'disabled' : ''}>${esc(PRIVACY[o] || o)}${blocked ? ' — مش متاح للمحتوى المدفوع' : ''}</option>`;
+            }).join('')}
+          </select></label></div>
+        <div class="row"><span>السماح بـ:</span>
+          ${inter('allowComment', 'التعليقات', c.comment_disabled)}
+          ${inter('allowDuet', 'Duet', c.duet_disabled)}
+          ${inter('allowStitch', 'Stitch', c.stitch_disabled)}
+        </div>
+        <div class="group">
+          ${toggle('disclose', s.disclose, 'الفيديو ده بيروّج لبراند أو منتج أو خدمة')}
+          ${s.disclose ? `<div class="sub">
+            <label><input type="checkbox" data-k="yourBrand" ${s.yourBrand ? 'checked' : ''}> براندك أنت — هيظهر عليه "Promotional content"</label>
+            <label><input type="checkbox" data-k="brandedContent" ${s.brandedContent ? 'checked' : ''}> محتوى مدفوع لبراند تاني — هيظهر عليه "Paid partnership"</label>
+            ${!s.yourBrand && !s.brandedContent ? '<span class="warn">اختار واحد على الأقل</span>' : ''}
+          </div>` : ''}
+        </div>
+        <span class="hint">ممكن ياخد كام دقيقة لحد ما الفيديو يظهر على الحساب.</span>`}
+        ${captionBox(s)}`;
+    }
+  }
+  box.innerHTML = `<div class="opt-panel" data-opt="${esc(v)}">${html}</div>`;
+}
+
+$('#tabPanel').addEventListener('change', (e) => {
+  const i = e.target, box = i.closest('.opt-panel');
   if (!box || !i.dataset.k) return;
   const s = opts[box.dataset.opt];
   s[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value;
   if (s.disclose && s.brandedContent && s.privacy === 'SELF_ONLY') s.privacy = '';
-  if (i.type !== 'text') renderPanel(box.dataset.opt);
+  if (!['text', 'number', 'textarea'].includes(i.type)) renderTabs();
   updateConsent();
 });
-$('#targets').addEventListener('input', (e) => {
-  const box = e.target.closest('.opt-panel');
-  if (box && e.target.type === 'text') opts[box.dataset.opt][e.target.dataset.k] = e.target.value;
+$('#tabPanel').addEventListener('input', (e) => {
+  const i = e.target, box = i.closest('.opt-panel');
+  if (!box || !['text', 'number', 'textarea'].includes(i.type)) return;
+  const s = opts[box.dataset.opt];
+  s[i.dataset.k] = i.value;
+  if (i.dataset.k === 'title') s.titleEdited = true;
+  // نحدّث النقطة اللي على التاب من غير ما نعيد رسم الحقل اللي بتكتب فيه
+  const tab = document.querySelector(`[data-tab="${CSS.escape(box.dataset.opt)}"]`);
+  const need = tab?.querySelector('.need');
+  if (missing(box.dataset.opt) && !need) tab?.insertAdjacentHTML('beforeend', '<span class="need" title="ناقص حاجة"></span>');
+  if (!missing(box.dataset.opt) && need) need.remove();
 });
-
-/* ---------- إعدادات تيك توك (حسب شروط مراجعة تيك توك) ويوتيوب ---------- */
-async function openPanel(v) {
-  const [platform, id] = [v.split(':')[0], v.slice(v.indexOf(':') + 1)];
-  if (platform === 'youtube') {
-    opts[v] ??= { title: defaultTitle(), privacy: 'public', madeForKids: '', addShortsTag: true };
-    renderPanel(v);
-    return;
-  }
-  opts[v] ??= { mode: 'direct', privacy: '', allowComment: false, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
-  renderPanel(v);
-  if (opts[v].creator) return;
-  try { opts[v].creator = await api(`/api/tiktok/${id}/creator`); opts[v].error = null; }
-  catch (e) { opts[v].error = e.message; }
-  renderPanel(v);
-}
-
-const defaultTitle = () => ($('#caption').value.split('\n').find(l => l.trim()) || '').replace(/[<>]/g, '').slice(0, 100);
-
-function renderPanel(v) {
-  const box = document.querySelector(`[data-opt="${CSS.escape(v)}"]`);
-  if (!box || !opts[v]) return;
-  box.hidden = false;
-  const s = opts[v];
-  if (v.startsWith('youtube:')) {
-    box.innerHTML = `
-      <label class="block">عنوان الشورت <span class="hint">(أقصاه 100 حرف)</span>
-        <input type="text" data-k="title" maxlength="100" value="${esc(s.title)}" placeholder="عنوان الفيديو على يوتيوب"></label>
-      <div class="row">
-        <label>مين يشوفه؟
-          <select data-k="privacy">
-            <option value="public" ${s.privacy === 'public' ? 'selected' : ''}>عام (Public)</option>
-            <option value="unlisted" ${s.privacy === 'unlisted' ? 'selected' : ''}>باللينك بس (Unlisted)</option>
-            <option value="private" ${s.privacy === 'private' ? 'selected' : ''}>خاص (Private)</option>
-          </select></label>
-      </div>
-      <div class="row"><span>الفيديو معمول للأطفال؟</span>
-        <label><input type="radio" name="kids-${esc(v)}" data-k="madeForKids" value="no" ${s.madeForKids === 'no' ? 'checked' : ''}> لا</label>
-        <label><input type="radio" name="kids-${esc(v)}" data-k="madeForKids" value="yes" ${s.madeForKids === 'yes' ? 'checked' : ''}> أيوه</label>
-      </div>
-      <label><input type="checkbox" data-k="addShortsTag" ${s.addShortsTag ? 'checked' : ''}> ضيف #Shorts للوصف</label>
-      ${videoSecs > 180 ? '<span class="warn">⚠️ الشورت أقصاه 3 دقايق، الفيديو ده هيتنشر كفيديو عادي</span>' : ''}`;
-    return;
-  }
-  const c = s.creator;
-  if (s.error) { box.innerHTML = `<span class="warn">⚠️ ${esc(s.error)}</span>`; return; }
-  if (!c) { box.innerHTML = '<span class="hint">بيجيب بيانات الحساب من تيك توك…</span>'; return; }
-  const tooLong = videoSecs && c.max_video_post_duration_sec && videoSecs > c.max_video_post_duration_sec;
-  const inter = (key, label, disabled) => `<label class="${disabled ? 'disabled' : ''}" title="${disabled ? 'صاحب الحساب قافل الخاصية دي من إعدادات تيك توك' : ''}">
-      <input type="checkbox" data-k="${key}" ${s[key] && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
-  box.innerHTML = `
-    <div class="creator">${c.creator_avatar_url ? `<img src="${esc(c.creator_avatar_url)}" alt="">` : ''}
-      <span>هتنشر على: <b>${esc(c.creator_nickname || '')}</b> ${c.creator_username ? handle(c.creator_username) : ''}</span></div>
-    ${tooLong ? `<span class="warn">⚠️ الفيديو أطول من المسموح للحساب ده (${c.max_video_post_duration_sec} ثانية)</span>` : ''}
-    <div class="row">
-      <label><input type="radio" name="mode-${esc(v)}" data-k="mode" value="direct" ${s.mode === 'direct' ? 'checked' : ''}> انشر مباشرة</label>
-      <label><input type="radio" name="mode-${esc(v)}" data-k="mode" value="inbox" ${s.mode === 'inbox' ? 'checked' : ''}> ابعته مسودة لتطبيق تيك توك</label>
-    </div>
-    ${s.mode === 'inbox' ? `<span class="hint">الفيديو هيوصلك إشعار في تطبيق تيك توك، تكمّل منه وتدوس نشر. دي الطريقة اللي بتنشر عام لحد ما تيك توك يوافق على التطبيق.</span>` : `
-    <div class="row"><label>مين يشوف الفيديو؟
-      <select data-k="privacy">
-        <option value="" ${!s.privacy ? 'selected' : ''} disabled>اختار…</option>
-        ${(c.privacy_level_options || []).map(o => {
-          const blocked = o === 'SELF_ONLY' && s.disclose && s.brandedContent;
-          return `<option value="${esc(o)}" ${s.privacy === o ? 'selected' : ''} ${blocked ? 'disabled' : ''}>${esc(PRIVACY[o] || o)}${blocked ? ' — مش متاح للمحتوى المدفوع' : ''}</option>`;
-        }).join('')}
-      </select></label></div>
-    <div class="row"><span>السماح بـ:</span>
-      ${inter('allowComment', 'التعليقات', c.comment_disabled)}
-      ${inter('allowDuet', 'Duet', c.duet_disabled)}
-      ${inter('allowStitch', 'Stitch', c.stitch_disabled)}
-    </div>
-    <label><input type="checkbox" data-k="disclose" ${s.disclose ? 'checked' : ''}> الفيديو ده بيروّج لبراند أو منتج أو خدمة</label>
-    ${s.disclose ? `<div class="sub">
-      <label><input type="checkbox" data-k="yourBrand" ${s.yourBrand ? 'checked' : ''}> براندك أنت — هيظهر عليه "Promotional content"</label>
-      <label><input type="checkbox" data-k="brandedContent" ${s.brandedContent ? 'checked' : ''}> محتوى مدفوع لبراند تاني — هيظهر عليه "Paid partnership"</label>
-      ${!s.yourBrand && !s.brandedContent ? '<span class="warn">اختار واحد على الأقل</span>' : ''}
-    </div>` : ''}
-    <span class="hint">ممكن ياخد كام دقيقة لحد ما الفيديو يظهر على الحساب.</span>`}`;
-}
 
 function updateConsent() {
   const tts = [...pickedSet()].filter(v => v.startsWith('tiktok:'));
@@ -309,7 +408,7 @@ function showVideo(file) {
   v.onloadedmetadata = () => {
     const secs = Math.round(v.duration);
     videoSecs = secs;
-    Object.keys(opts).forEach(renderPanel);
+    renderTabs();
     const ratio = v.videoWidth && v.videoHeight ? (v.videoHeight / v.videoWidth) : 0;
     const warn = [];
     if (ratio && ratio < 1.6) warn.push('⚠️ الفيديو مش رأسي 9:16');
@@ -332,15 +431,12 @@ $('#caption').addEventListener('input', (e) => {
   $('#capCount').textContent = e.target.value.length;
   $('.count').classList.toggle('over', e.target.value.length > 2200);
   // عنوان يوتيوب بيمشي مع أول سطر في الكابشن لحد ما تعدّله بإيدك
+  let changed = false;
   for (const [v, s] of Object.entries(opts)) {
     if (!v.startsWith('youtube:') || s.titleEdited) continue;
-    s.title = defaultTitle();
-    const input = document.querySelector(`[data-opt="${CSS.escape(v)}"] input[data-k="title"]`);
-    if (input) input.value = s.title;
+    s.title = defaultTitle(); changed = true;
   }
-});
-$('#targets').addEventListener('keydown', (e) => {
-  if (e.target.dataset?.k === 'title') { const box = e.target.closest('.opt-panel'); opts[box.dataset.opt].titleEdited = true; }
+  if (changed) renderTabs();
 });
 document.querySelectorAll('input[name="when"]').forEach(r => r.addEventListener('change', () => {
   $('#scheduledAt').hidden = $('input[name="when"]:checked').value !== 'later';
@@ -352,23 +448,14 @@ $('#composer').addEventListener('submit', (e) => {
   const file = videoInput.files[0];
   const targets = [...pickedSet()].map(v => {
     const platform = v.split(':')[0], accountId = v.slice(platform.length + 1);
-    if (platform !== 'tiktok' && platform !== 'youtube') return { platform, accountId };
     const { creator, error, titleEdited, ...settings } = opts[v] || {};
     return { platform, accountId, settings };
   });
   if (!file) return flash('ارفع الفيديو الأول', true);
   if (!targets.length) return flash('اختار منصة واحدة على الأقل', true);
-  for (const t of targets) {
-    if (t.platform === 'tiktok') {
-      const name = tiktoks.find(a => a.id === t.accountId)?.name || 'تيك توك';
-      if (!opts[`tiktok:${t.accountId}`]?.creator) return flash(`استنى لحد ما بيانات حساب ${name} تحمّل`, true);
-      if (t.settings.mode === 'direct' && !t.settings.privacy) return flash(`${name}: اختار مين يشوف الفيديو`, true);
-      if (t.settings.mode === 'direct' && t.settings.disclose && !t.settings.yourBrand && !t.settings.brandedContent) return flash(`${name}: اختار نوع الإعلان`, true);
-    }
-    if (t.platform === 'youtube') {
-      if (!t.settings.title?.trim()) return flash('يوتيوب: اكتب عنوان للشورت', true);
-      if (!t.settings.madeForKids) return flash('يوتيوب: حدد هل الفيديو معمول للأطفال ولا لأ', true);
-    }
+  for (const v of pickedSet()) {
+    const m = missing(v);
+    if (m) { activeTab = v; renderTabs(); return flash(`${PLATFORM[v.split(':')[0]]}: ${m}`, true); }
   }
 
   const later = $('input[name="when"]:checked').value === 'later';
@@ -378,9 +465,7 @@ $('#composer').addEventListener('submit', (e) => {
   const fd = new FormData();
   fd.append('video', file);
   fd.append('caption', $('#caption').value);
-  fd.append('captions', JSON.stringify({ facebook: $('#capFacebook').value, instagram: $('#capInstagram').value, tiktok: $('#capTiktok').value, youtube: $('#capYoutube').value }));
   fd.append('targets', JSON.stringify(targets));
-  fd.append('igShareToFeed', String($('#igFeed').checked));
   if (later) fd.append('scheduledAt', new Date(when).toISOString());
 
   const btn = $('#submit'); const bar = $('#uploadProgress');

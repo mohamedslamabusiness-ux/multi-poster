@@ -11,9 +11,10 @@ const running = new Set();
 export const accountIdOf = (t) => t.accountId ?? t.pageId; // pageId: بوستات المرحلة الأولى
 export const targetKey = (t) => `${t.platform}:${accountIdOf(t)}`;
 
-function captionFor(post, platform) {
-  const c = post.captions?.[platform];
-  return c && c.trim() ? c : post.caption;
+// الكابشن: الخاص بالحساب ← الخاص بالمنصة (بوستات قديمة) ← الأساسي
+function captionFor(post, target) {
+  for (const c of [target.settings?.caption, post.captions?.[target.platform]]) if (c && c.trim()) return c;
+  return post.caption;
 }
 
 async function runTarget(post, target) {
@@ -23,7 +24,7 @@ async function runTarget(post, target) {
   });
   set({ status: 'running', step: 'بيبدأ', error: null });
   try {
-    const caption = captionFor(post, target.platform);
+    const caption = captionFor(post, target);
     const onStep = (step) => set({ step });
     let r;
     if (target.platform === 'tiktok') {
@@ -39,9 +40,11 @@ async function runTarget(post, target) {
     } else {
       const page = store.page(accountIdOf(target));
       if (!page) throw new Error('الصفحة اتشالت من التول');
-      const args = { page, filePath: post.videoPath, caption, onStep };
+      // بوستات قديمة كانت بتحفظ "اعرض في الفيد" على مستوى البوست
+      const settings = { shareToFeed: post.options?.igShareToFeed !== false, ...target.settings };
+      const args = { page, filePath: post.videoPath, caption, settings, onStep };
       if (target.platform === 'facebook') r = await publishFacebookReel(args);
-      else if (target.platform === 'instagram') r = await publishInstagramReel({ ...args, shareToFeed: post.options?.igShareToFeed !== false });
+      else if (target.platform === 'instagram') r = await publishInstagramReel(args);
       else throw new Error(`منصة مش مدعومة: ${target.platform}`);
     }
     set({ status: 'done', step: null, remoteId: r.remoteId, url: r.url, note: r.note || null });

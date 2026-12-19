@@ -11,7 +11,33 @@ import * as youtube from './youtube.js';
 import { installAuth } from './auth.js';
 import { runPost, startScheduler, targetKey, accountIdOf } from './publisher.js';
 
+const cap = (s) => String(s?.caption || '');
+
+const pickFacebookSettings = (s = {}) => ({
+  caption: cap(s),
+  mode: s.mode === 'draft' ? 'draft' : 'publish',
+  title: String(s.title || '').trim().slice(0, 255),
+});
+
+const pickInstagramSettings = (s = {}) => ({
+  caption: cap(s),
+  shareToFeed: s.shareToFeed !== false,
+  trial: Boolean(s.trial),
+  trialGraduation: s.trialGraduation === 'SS_PERFORMANCE' ? 'SS_PERFORMANCE' : 'MANUAL',
+  collaborators: parseCollaborators(s.collaborators),
+  coverSec: Math.max(0, Number(s.coverSec) || 0),
+});
+
+function parseCollaborators(v) {
+  const list = (Array.isArray(v) ? v : String(v || '').split(/[\s,،]+/))
+    .map(x => String(x).trim().replace(/^@/, '')).filter(Boolean);
+  for (const u of list) if (!/^[A-Za-z0-9._]{1,30}$/.test(u)) throw new Error(`اسم المستخدم "${u}" مش صحيح في إنستجرام`);
+  if (list.length > 3) throw new Error('إنستجرام بيسمح بـ 3 Collaborators بس');
+  return [...new Set(list)];
+}
+
 const pickYouTubeSettings = (s = {}) => ({
+  caption: cap(s),
   title: String(s.title || '').trim(),
   privacy: s.privacy,
   madeForKids: s.madeForKids,
@@ -19,6 +45,7 @@ const pickYouTubeSettings = (s = {}) => ({
 });
 
 const pickTikTokSettings = (s = {}) => ({
+  caption: cap(s),
   mode: s.mode,
   privacy: s.privacy || null,
   allowComment: Boolean(s.allowComment),
@@ -209,6 +236,7 @@ export function createApp() {
         if (!page) throw new Error('حساب مش موجود');
         if (!['facebook', 'instagram'].includes(t.platform)) throw new Error('منصة مش مدعومة');
         if (t.platform === 'instagram' && !page.instagram) throw new Error(`صفحة ${page.name} مش مربوط بيها إنستجرام`);
+        if (t.platform === 'instagram') t.settings = pickInstagramSettings(t.settings); // بيرمي خطأ لو الـ Collaborators غلط
       }
       let scheduledAt = null;
       if (body.scheduledAt) {
@@ -218,10 +246,14 @@ export function createApp() {
       }
       const caption = String(body.caption || '');
       const captions = JSON.parse(body.captions || '{}');
-      const effective = (pl) => (String(captions[pl] || '').trim() ? captions[pl] : caption);
-      for (const pl of ['instagram', 'tiktok']) {
-        if (targets.some(t => t.platform === pl) && String(effective(pl)).length > 2200) {
-          throw new Error(`كابشن ${pl === 'tiktok' ? 'تيك توك' : 'إنستجرام'} أقصاه 2200 حرف`);
+      const LIMITS = { instagram: 2200, tiktok: 2200, youtube: 5000 };
+      for (const t of targets) {
+        const limit = LIMITS[t.platform];
+        if (!limit) continue;
+        const own = String(t.settings?.caption || '').trim() ? t.settings.caption : (String(captions[t.platform] || '').trim() ? captions[t.platform] : caption);
+        if (String(own).length > limit) {
+          const name = { instagram: 'إنستجرام', tiktok: 'تيك توك', youtube: 'وصف يوتيوب' }[t.platform];
+          throw new Error(`كابشن ${name} أقصاه ${limit} حرف`);
         }
       }
 
@@ -239,6 +271,8 @@ export function createApp() {
           accountId: accountIdOf(t),
           ...(t.platform === 'tiktok' ? { settings: pickTikTokSettings(t.settings) } : {}),
           ...(t.platform === 'youtube' ? { settings: pickYouTubeSettings(t.settings) } : {}),
+          ...(t.platform === 'facebook' ? { settings: pickFacebookSettings(t.settings) } : {}),
+          ...(t.platform === 'instagram' ? { settings: t.settings } : {}),
         })),
         results: Object.fromEntries(targets.map(t => [targetKey(t), { status: 'pending' }])),
         scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,

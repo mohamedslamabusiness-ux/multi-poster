@@ -198,6 +198,61 @@ test('التحقق من المدخلات', async () => {
   assert.equal(countUploads(), startCount, 'الفيديوهات المرفوضة اتمسحت');
 });
 
+test('فيسبوك: مسودة وعنوان، وإنستجرام: Trial Reel ومتعاونين وصورة غلاف', async () => {
+  const before = calls.length;
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({
+    caption: 'أساسي',
+    targets: [
+      { platform: 'facebook', accountId: 'P1', settings: { mode: 'draft', title: 'عنوان الريل', caption: 'كابشن فيسبوك' } },
+      { platform: 'instagram', accountId: 'P1', settings: { trial: true, trialGraduation: 'SS_PERFORMANCE', collaborators: '@chef.ahmed food_eg', coverSec: 2.5 } },
+    ],
+  }) });
+  assert.equal(r.status, 201, await r.clone().text());
+  const p = await waitFor((await r.json()).id, ['done', 'partial', 'failed']);
+  assert.equal(p.status, 'done', JSON.stringify(p.results));
+  const fb = p.results['facebook:P1'];
+  assert.ok(!fb.url, 'المسودة ملهاش لينك');
+  assert.match(fb.note, /مسودة/);
+  assert.match(p.results['instagram:P1'].note, /Trial Reel/);
+
+  const mine = calls.slice(before);
+  const fin = mine.find(c => c.p === 'P1/video_reels' && c.form.upload_phase === 'finish');
+  assert.equal(fin.form.video_state, 'DRAFT');
+  assert.equal(fin.form.title, 'عنوان الريل');
+  assert.equal(fin.form.description, 'كابشن فيسبوك');
+  const ig = mine.find(c => c.p === 'IG1/media');
+  assert.deepEqual(JSON.parse(ig.form.trial_params), { graduation_strategy: 'SS_PERFORMANCE' });
+  assert.equal(ig.form.share_to_feed, undefined, 'التراي ريل مبيتبعتش معاه share_to_feed');
+  assert.deepEqual(JSON.parse(ig.form.collaborators), ['chef.ahmed', 'food_eg']);
+  assert.equal(ig.form.thumb_offset, '2500');
+  assert.equal(ig.form.caption, 'أساسي');
+});
+
+test('فيسبوك عادي بيتنشر PUBLISHED وإنستجرام عادي بيبعت share_to_feed', async () => {
+  const before = calls.length;
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({
+    caption: 'عادي',
+    targets: [{ platform: 'facebook', accountId: 'P1' }, { platform: 'instagram', accountId: 'P1', settings: { shareToFeed: false } }],
+  }) });
+  await waitFor((await r.json()).id, ['done', 'partial', 'failed']);
+  const mine = calls.slice(before);
+  assert.equal(mine.find(c => c.p === 'P1/video_reels' && c.form.upload_phase === 'finish').form.video_state, 'PUBLISHED');
+  const ig = mine.find(c => c.p === 'IG1/media');
+  assert.equal(ig.form.share_to_feed, 'false');
+  assert.equal(ig.form.trial_params, undefined);
+});
+
+test('التحقق من إعدادات فيسبوك وإنستجرام', async () => {
+  const send = async t => (await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [t] }) }));
+  let r = await send({ platform: 'instagram', accountId: 'P1', settings: { collaborators: 'a b c d' } });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /3/);
+  r = await send({ platform: 'instagram', accountId: 'P1', settings: { collaborators: 'not valid!' } });
+  assert.equal(r.status, 400);
+  r = await send({ platform: 'instagram', accountId: 'P1', settings: { caption: 'ا'.repeat(2201) } });
+  assert.equal(r.status, 400);
+});
+
 test('الجدولة', async () => {
   const when = new Date(Date.now() + 3600e3).toISOString();
   const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'later', targets: [{ platform: 'facebook', pageId: 'P1' }], scheduledAt: when }) });
