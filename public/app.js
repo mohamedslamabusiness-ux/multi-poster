@@ -21,6 +21,7 @@ const ICON = {
 const CHECK = '<svg class="check-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 5 5L20 7"/></svg>';
 const MINE = 'حساباتي';
 
+const OCTO = '<svg aria-hidden="true" viewBox="0 0 32 32"><path fill="currentColor" d="M16 3.5c-5 0-8.6 3.8-8.6 8.9 0 2.3.7 4 1.9 5.3h13.4c1.2-1.3 1.9-3 1.9-5.3 0-5.1-3.6-8.9-8.6-8.9z"/><g fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M10 17c-.6 3-2.6 4.6-5.2 4.4-1.4-.1-2-1.3-1.3-2.2"/><path d="M13.4 17.6c0 4.2-1.2 7.5-3.8 8.8-1.3.6-2.6-.2-2.4-1.3"/><path d="M18.6 17.6c0 4.2 1.2 7.5 3.8 8.8 1.3.6 2.6-.2 2.4-1.3"/><path d="M22 17c.6 3 2.6 4.6 5.2 4.4 1.4-.1 2-1.3 1.3-2.2"/></g><circle class="eye" cx="12.9" cy="12" r="1.35"/><circle class="eye" cx="19.1" cy="12" r="1.35"/></svg>';
 let pages = [];     // صفحات فيسبوك (وإنستجرام المربوط)
 let tiktoks = [];   // حسابات تيك توك
 let youtubes = [];  // قنوات يوتيوب
@@ -469,7 +470,7 @@ $('#composer').addEventListener('submit', (e) => {
   if (later) fd.append('scheduledAt', new Date(when).toISOString());
 
   const btn = $('#submit'); const bar = $('#uploadProgress');
-  btn.disabled = true; btn.textContent = 'بيرفع…'; bar.hidden = false;
+  btn.disabled = true; btn.textContent = 'Octopus بيرفع…'; bar.hidden = false;
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/posts');
   xhr.upload.onprogress = (ev) => ev.lengthComputable && (bar.firstElementChild.style.width = `${(ev.loaded / ev.total) * 100}%`);
@@ -477,7 +478,7 @@ $('#composer').addEventListener('submit', (e) => {
     btn.disabled = false; btn.textContent = 'انشر'; bar.hidden = true; bar.firstElementChild.style.width = 0;
     let body = {}; try { body = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status === 201) {
-      flash(later ? 'تمام، البوست اتجدول' : 'بدأ النشر — تابع الحالة في "البوستات"');
+      flash(later ? 'تمام، البوست اتجدول' : 'Octopus بدأ ينشر — تابع الحالة في "البوستات"');
       e.target.reset(); $('#preview').hidden = true; $('#dropHint').hidden = false; $('#videoMeta').hidden = true;
       $('#capCount').textContent = 0; $('#scheduledAt').hidden = true; videoSecs = 0;
       for (const k of Object.keys(opts)) delete opts[k];
@@ -502,7 +503,7 @@ function who(t) {
 
 function renderPosts(posts) {
   const el = $('#posts');
-  if (!posts.length) { el.innerHTML = '<p class="muted small">لسه منزلتش حاجة.</p>'; return; }
+  if (!posts.length) { el.innerHTML = `<div class="empty">${OCTO}<p>لسه منزلتش حاجة.</p><span class="muted small">Octopus مستني أول فيديو.</span></div>`; return; }
   el.innerHTML = posts.map(p => {
     const rows = p.targets.map(t => {
       const r = p.results[`${t.platform}:${t.accountId ?? t.pageId}`] || {};

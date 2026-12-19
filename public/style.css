@@ -35,7 +35,8 @@ code { background: var(--soft); border: 1px solid var(--line); padding: 0 .35em;
 .top-in { display: flex; justify-content: space-between; align-items: center; gap: 1rem; height: 60px; }
 .brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-weight: 600; font-size: .98rem; }
 .mark { width: 28px; height: 28px; border-radius: 8px; background: var(--ink); color: var(--inv); display: grid; place-items: center; }
-.mark svg { width: 15px; height: 15px; }
+.mark svg { width: 21px; height: 21px; }
+.mark .eye { fill: var(--ink); }
 .platforms { display: flex; gap: 1.1rem; font-size: .82rem; color: var(--muted); }
 .pf { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
 .pf i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
@@ -49,7 +50,14 @@ code { background: var(--soft); border: 1px solid var(--line); padding: 0 .35em;
 /* ---------- التخطيط ---------- */
 .grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 32px; padding-top: 40px; padding-bottom: 80px; align-items: start; }
 @media (max-width: 960px) { .grid { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 24px; } }
-.page-head { margin-bottom: 20px; }
+.page-head { margin-bottom: 20px; position: relative; }
+/* ذراع أخطبوط بالمصاصات، ديكور خفيف ورا العنوان */
+.tentacle { position: absolute; inset-inline-end: 18px; bottom: -58px; width: 190px; height: auto; pointer-events: none; z-index: -1; transform: scale(-1, -1); }
+.tentacle path { fill: none; stroke-linecap: round; }
+.tentacle .t-body { stroke: var(--line); stroke-width: 14; }
+.tentacle .t-dots { stroke: var(--line-2); stroke-width: 4.5; stroke-dasharray: 0 13; }
+.composer { position: relative; isolation: isolate; }
+@media (max-width: 600px) { .page-head .tentacle { width: 120px; bottom: -40px; inset-inline-end: 4px; } .page-head p { max-width: 78%; } }
 .page-head h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); font-weight: 600; letter-spacing: -.02em; line-height: 1.15; margin-bottom: .35rem; }
 .side { display: flex; flex-direction: column; gap: 20px; }
 @media (min-width: 961px) { .side { padding-top: 72px; } }
@@ -62,7 +70,9 @@ h2 { font-size: .95rem; font-weight: 600; }
 .step { padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--line); }
 .step:last-of-type { border-bottom: none; margin-bottom: 8px; padding-bottom: 8px; }
 .step-label { display: flex; align-items: center; gap: .55rem; font-weight: 600; font-size: .92rem; margin-bottom: 12px; }
-.step-label span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-size: .75rem; color: var(--muted); font-weight: 500; }
+/* رقم الخطوة على شكل مصاصة أخطبوط */
+.step-label span { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-size: .75rem; color: var(--muted); font-weight: 500;
+  box-shadow: inset 0 0 0 3px var(--card), inset 0 0 0 4px var(--line); background: var(--soft); }
 
 .drop { display: grid; place-items: center; min-height: 200px; border: 1px dashed var(--line-2); border-radius: 12px; background: var(--soft);
   cursor: pointer; text-align: center; overflow: hidden; transition: border-color .15s, background .15s; }
@@ -235,11 +245,21 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--ink); width: 1
 .post-actions { display: flex; gap: .4rem; margin-top: .5rem; }
 
 /* ---------- صفحة الدخول ---------- */
-.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; position: relative; isolation: isolate; overflow: hidden; }
+.login .login-t { position: absolute; top: auto; bottom: 6vh; inset-inline-end: -20px; width: min(420px, 70vw); transform: scaleX(-1) rotate(-8deg); }
+.login .card { position: relative; }
 .login .card { width: min(100%, 380px); padding: 32px; }
-.login .mark { width: 40px; height: 40px; border-radius: 11px; margin-bottom: 18px; }
+.login .mark { width: 48px; height: 48px; border-radius: 13px; margin-bottom: 18px; }
+.login .mark svg { width: 34px; height: 34px; }
 .login h1 { font-size: 1.4rem; font-weight: 600; letter-spacing: -.01em; margin-bottom: .3rem; }
 .login p { margin-bottom: 20px; }
 .login .err { color: var(--bad); font-size: .85rem; margin: 10px 0 0; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- حالة فاضية ---------- */
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .15rem; padding: 18px 0 8px; }
+.empty svg { width: 56px; height: 56px; color: var(--line-2); margin-bottom: .4rem; }
+.empty .eye { fill: var(--card); }
+.empty p { font-weight: 500; font-size: .92rem; }
+.wordmark { font-family: "Inter", system-ui, sans-serif; font-weight: 600; font-size: 1.02rem; letter-spacing: -.02em; }

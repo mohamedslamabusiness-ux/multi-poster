@@ -1,7 +1,7 @@
 # إعدادات التشغيل على Render (زرار "Deploy to Render" في README بيقرا الملف ده)
 services:
   - type: web
-    name: multi-poster
+    name: octopus
     runtime: node
     plan: starter          # محتاج خطة مدفوعة عشان الـ disk اللي بيحفظ الحسابات والبوستات
     region: frankfurt

@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>دخول — نشر في كل حتة</title>
+  <title>دخول — Octopus</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0a0a'/%3E%3Cg transform='translate(4 3.5) scale(.75)'%3E%3Cpath fill='%23fff' d='M16 3.5c-5 0-8.6 3.8-8.6 8.9 0 2.3.7 4 1.9 5.3h13.4c1.2-1.3 1.9-3 1.9-5.3 0-5.1-3.6-8.9-8.6-8.9z'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M10 17c-.6 3-2.6 4.6-5.2 4.4-1.4-.1-2-1.3-1.3-2.2'/%3E%3Cpath d='M13.4 17.6c0 4.2-1.2 7.5-3.8 8.8-1.3.6-2.6-.2-2.4-1.3'/%3E%3Cpath d='M18.6 17.6c0 4.2 1.2 7.5 3.8 8.8 1.3.6 2.6-.2 2.4-1.3'/%3E%3Cpath d='M22 17c.6 3 2.6 4.6 5.2 4.4 1.4-.1 2-1.3 1.3-2.2'/%3E%3C/g%3E%3Ccircle cx='12.9' cy='12' r='1.4' fill='%230a0a0a'/%3E%3Ccircle cx='19.1' cy='12' r='1.4' fill='%230a0a0a'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main class="login">
+    <svg class="tentacle login-t" viewBox="0 0 240 150" aria-hidden="true"><path class="t-body" d="M236 20C170 18 120 40 112 82c-6 34 20 54 44 44 18-8 16-32-2-34-10-1-14 8-10 14"/><path class="t-dots" d="M236 20C170 18 120 40 112 82c-6 34 20 54 44 44 18-8 16-32-2-34-10-1-14 8-10 14"/></svg>
     <form class="card" method="post" action="/login">
-      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
-      <h1>أهلًا بيك</h1>
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M16 3.5c-5 0-8.6 3.8-8.6 8.9 0 2.3.7 4 1.9 5.3h13.4c1.2-1.3 1.9-3 1.9-5.3 0-5.1-3.6-8.9-8.6-8.9z"/><g fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M10 17c-.6 3-2.6 4.6-5.2 4.4-1.4-.1-2-1.3-1.3-2.2"/><path d="M13.4 17.6c0 4.2-1.2 7.5-3.8 8.8-1.3.6-2.6-.2-2.4-1.3"/><path d="M18.6 17.6c0 4.2 1.2 7.5 3.8 8.8 1.3.6 2.6-.2 2.4-1.3"/><path d="M22 17c.6 3 2.6 4.6 5.2 4.4 1.4-.1 2-1.3 1.3-2.2"/></g><circle class="eye" cx="12.9" cy="12" r="1.35"/><circle class="eye" cx="19.1" cy="12" r="1.35"/></svg></span>
+      <h1>أهلًا بيك في Octopus</h1>
       <p class="muted">اكتب كلمة السر عشان تدخل على التول.</p>
       <input type="password" name="password" id="password" placeholder="كلمة السر" autocomplete="current-password" required autofocus aria-label="كلمة السر">
       <p class="err" id="err" hidden></p>
