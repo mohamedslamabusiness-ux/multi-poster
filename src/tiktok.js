@@ -55,6 +55,8 @@ export function loginUrl(state) {
   u.searchParams.set('response_type', 'code');
   u.searchParams.set('redirect_uri', `${config.baseUrl}/auth/tiktok/callback`);
   u.searchParams.set('state', state);
+  // نعرض صفحة الموافقة دايمًا، عشان تشوف أنهي حساب هيتربط قبل ما توافق
+  u.searchParams.set('disable_auto_auth', '1');
   return u.toString();
 }
 
