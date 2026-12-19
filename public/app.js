@@ -26,16 +26,6 @@ function flash(msg, isError = false) {
 }
 
 /* ---------- الحسابات ---------- */
-const byClient = (list) => {
-  const groups = new Map();
-  for (const a of list) {
-    const k = a.client || 'من غير كلاينت';
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(a);
-  }
-  return [...groups.entries()].sort(([a], [b]) => (a === 'من غير كلاينت') - (b === 'من غير كلاينت') || a.localeCompare(b, 'ar'));
-};
-
 function renderAccounts() {
   const el = $('#accounts');
   if (!accounts.length && !tiktoks.length) {
@@ -55,34 +45,111 @@ function renderAccounts() {
   renderTargets();
 }
 
+const ICON = {
+  facebook: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v9h4v-9H17l.5-4h-4V8.9c0-.6.3-.9 1-.9z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 3c.4 2.3 1.9 3.9 4.2 4.1v3.4c-1.6 0-3-.5-4.2-1.3v6.3a5.9 5.9 0 1 1-5.9-5.9h.6v3.5a2.5 2.5 0 1 0 1.9 2.4V3h3.4z"/></svg>',
+};
+const MINE = 'حساباتي';
+
+// بنجمّع كل حسابات الكلاينت (فيسبوك + إنستجرام + تيك توك) في كارت واحد.
+function clientGroups() {
+  const map = new Map();
+  const add = (client, item) => {
+    const k = client || MINE;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(item);
+  };
+  for (const a of accounts) {
+    add(a.client, { platform: 'facebook', id: a.id, title: 'فيسبوك', sub: esc(a.name) });
+    add(a.client, a.instagram
+      ? { platform: 'instagram', id: a.id, title: 'إنستجرام', sub: igTag(a.instagram.username) }
+      : { platform: 'instagram', id: a.id, title: 'إنستجرام', sub: 'مش مربوط بالصفحة', disabled: true, why: `صفحة ${a.name} مش مربوط بيها حساب إنستجرام Business` });
+  }
+  for (const a of tiktoks) add(a.client, { platform: 'tiktok', id: a.id, title: 'تيك توك', sub: a.username ? igTag(a.username) : esc(a.name) });
+  return [...map.entries()].sort(([a], [b]) => (b === MINE) - (a === MINE) || a.localeCompare(b, 'ar'));
+}
+
+const pickedSet = () => new Set([...document.querySelectorAll('#targets input[type=checkbox][value]:checked')].map(i => i.value));
+
 function renderTargets() {
   const el = $('#targets');
-  if (!accounts.length && !tiktoks.length) { el.innerHTML = '<p class="muted">مفيش حسابات متربطة لسه.</p>'; return; }
-  const checked = new Set([...document.querySelectorAll('#targets input[type=checkbox][value]:checked')].map(i => i.value));
-  const all = [...accounts.map(a => ({ ...a, kind: 'page' })), ...tiktoks.map(a => ({ ...a, kind: 'tiktok' }))];
-  el.innerHTML = byClient(all).map(([client, list]) => `
-    <div class="client-group">
-      <h3>${esc(client)}</h3>
-      ${list.map(a => a.kind === 'page' ? `
-        <div class="target-row">
-          <span class="name">${esc(a.name)}</span>
-          <span class="toggles">
-            <label class="tog fb"><input type="checkbox" value="facebook:${esc(a.id)}" ${checked.has('facebook:' + a.id) ? 'checked' : ''}> فيسبوك</label>
-            <label class="tog ig ${a.instagram ? '' : 'disabled'}" title="${a.instagram ? '@' + esc(a.instagram.username) : 'الصفحة دي مش مربوط بيها حساب إنستجرام Business'}">
-              <input type="checkbox" value="instagram:${esc(a.id)}" ${a.instagram ? '' : 'disabled'} ${checked.has('instagram:' + a.id) ? 'checked' : ''}> إنستجرام</label>
-          </span>
-        </div>` : `
-        <div class="target-row">
-          <span class="name">${esc(a.name || a.username)} ${a.username ? '<span class="muted small">' + igTag(a.username) + '</span>' : ''}</span>
-          <span class="toggles">
-            <label class="tog tt"><input type="checkbox" value="tiktok:${esc(a.id)}" ${checked.has('tiktok:' + a.id) ? 'checked' : ''}> تيك توك</label>
-          </span>
-        </div>
-        <div class="tt-settings" data-tt="${esc(a.id)}" ${checked.has('tiktok:' + a.id) ? '' : 'hidden'}></div>`).join('')}
-    </div>`).join('');
+  if (!accounts.length && !tiktoks.length) { el.innerHTML = '<p class="muted">مفيش حسابات متربطة لسه. اربطها من "الحسابات".</p>'; updatePicked(); return; }
+  const checked = pickedSet();
+  el.innerHTML = clientGroups().map(([client, items]) => `
+    <div class="client" data-client="${esc(client)}" data-search="${esc((client + ' ' + items.map(i => i.sub.replace(/<[^>]+>/g, '')).join(' ')).toLowerCase())}">
+      <div class="client-head">
+        <span class="initial">${esc([...client][0] || '؟')}</span>
+        <span class="client-name">${esc(client)}</span>
+        <span class="client-count"></span>
+        <button type="button" class="all-btn" data-all>اختار الكل</button>
+      </div>
+      <div class="chips">
+        ${items.map(i => {
+          const v = `${i.platform}:${i.id}`;
+          return `<label class="chip ${i.platform} ${i.disabled ? 'disabled' : ''}" ${i.why ? `title="${esc(i.why)}"` : ''}>
+            <input type="checkbox" value="${esc(v)}" ${i.disabled ? 'disabled' : ''} ${checked.has(v) ? 'checked' : ''}>
+            <span class="pic">${ICON[i.platform]}</span>
+            <span class="txt"><b>${i.title}</b><small>${i.sub}</small></span>
+            <span class="tick" aria-hidden="true">✓</span>
+          </label>`;
+        }).join('')}
+      </div>
+      ${items.filter(i => i.platform === 'tiktok').map(i => `<div class="tt-settings" data-tt="${esc(i.id)}" ${checked.has('tiktok:' + i.id) ? '' : 'hidden'}></div>`).join('')}
+    </div>`).join('') + '<p class="no-match" id="noMatch" hidden>مفيش حساب بالاسم ده.</p>';
   for (const id of Object.keys(tt)) if (checked.has('tiktok:' + id)) renderTikTokSettings(id);
+  applySearch();
+  updatePicked();
+}
+
+function updatePicked() {
+  const picked = [...pickedSet()];
+  const by = { facebook: 0, instagram: 0, tiktok: 0 };
+  picked.forEach(v => by[v.split(':')[0]]++);
+  $('#pickSummary').innerHTML = picked.length
+    ? `مختار <b>${picked.length}</b> ${picked.length === 1 ? 'حساب' : 'حسابات'} · ` + Object.entries(by).filter(([, n]) => n).map(([p, n]) => `${PLATFORM[p]} ${n}`).join(' · ')
+    : 'لسه ما اخترتش';
+  document.querySelectorAll('#targets .client').forEach(c => {
+    const all = c.querySelectorAll('input[value]:not(:disabled)');
+    const on = c.querySelectorAll('input[value]:checked').length;
+    c.classList.toggle('has-picked', on > 0);
+    c.querySelector('.client-count').textContent = on ? `${on} من ${all.length}` : '';
+    c.querySelector('[data-all]').textContent = on === all.length && all.length ? 'شيل الكل' : 'اختار الكل';
+  });
   updateConsent();
 }
+
+function applySearch() {
+  const q = ($('#targetSearch').value || '').trim().toLowerCase();
+  let shown = 0;
+  document.querySelectorAll('#targets .client').forEach(c => {
+    const hit = !q || c.dataset.search.includes(q);
+    c.hidden = !hit; shown += hit;
+  });
+  const nm = $('#noMatch'); if (nm) nm.hidden = shown > 0;
+}
+
+// بنعلّم/نشيل حساب ونفتح إعدادات تيك توك لو لزم.
+function setPicked(input, on) {
+  if (input.disabled || input.checked === on) return;
+  input.checked = on;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+$('#targetSearch').addEventListener('input', applySearch);
+document.querySelector('.quick').addEventListener('click', (e) => {
+  const q = e.target.dataset.quick;
+  if (!q) return;
+  const inputs = [...document.querySelectorAll('#targets .client:not([hidden]) input[value]')];
+  if (q === 'none') inputs.forEach(i => setPicked(i, false));
+  else inputs.filter(i => i.value.startsWith(q + ':')).forEach(i => setPicked(i, true));
+});
+$('#targets').addEventListener('click', (e) => {
+  if (!e.target.matches('[data-all]')) return;
+  const inputs = [...e.target.closest('.client').querySelectorAll('input[value]:not(:disabled)')];
+  const allOn = inputs.every(i => i.checked);
+  inputs.forEach(i => setPicked(i, !allOn));
+});
 
 /* ---------- إعدادات تيك توك (حسب شروط مراجعة تيك توك) ---------- */
 async function openTikTokSettings(id) {
@@ -152,9 +219,10 @@ $('#targets').addEventListener('change', (e) => {
     const id = i.value.slice(7);
     const box = document.querySelector(`[data-tt="${CSS.escape(id)}"]`);
     if (i.checked) openTikTokSettings(id); else if (box) box.hidden = true;
-    updateConsent();
+    updatePicked();
     return;
   }
+  if (i.matches('input[value]') && i.type === 'checkbox' && !i.closest('.tt-settings')) { updatePicked(); return; }
   const box = i.closest('.tt-settings');
   if (!box || !i.dataset.k) return;
   const s = tt[box.dataset.tt];

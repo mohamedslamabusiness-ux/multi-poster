@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>نشر في كل حتة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -56,7 +58,16 @@
         </details>
 
         <div class="field">
-          <span>هتنشر فين؟</span>
+          <div class="picker-head"><span>هتنشر فين؟</span><span class="pick-summary" id="pickSummary">لسه ما اخترتش</span></div>
+          <div class="picker-tools">
+            <input type="search" id="targetSearch" placeholder="دوّر على كلاينت أو حساب…" aria-label="دوّر على حساب">
+            <div class="quick" role="group" aria-label="اختيار سريع">
+              <button type="button" data-quick="facebook">كل فيسبوك</button>
+              <button type="button" data-quick="instagram">كل إنستجرام</button>
+              <button type="button" data-quick="tiktok">كل تيك توك</button>
+              <button type="button" data-quick="none">مسح</button>
+            </div>
+          </div>
           <div id="targets" class="targets"><p class="muted">مفيش حسابات متربطة لسه.</p></div>
         </div>
 
