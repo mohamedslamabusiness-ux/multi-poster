@@ -17,6 +17,7 @@ function load() {
   }
   db.pages ??= [];   // صفحات فيسبوك + حساب إنستجرام المربوط بكل صفحة
   db.tiktok ??= [];  // حسابات تيك توك
+  db.youtube ??= []; // قنوات يوتيوب
   db.posts ??= [];
   return db;
 }
@@ -73,6 +74,28 @@ export const store = {
   removeTikTok(id) {
     const d = load();
     d.tiktok = d.tiktok.filter(a => a.id !== id);
+    save();
+  },
+
+  youtubeAccounts() { return load().youtube; },
+  youtube(id) { return load().youtube.find(a => a.id === id); },
+  upsertYouTube(acc) {
+    const d = load();
+    const old = d.youtube.find(a => a.id === acc.id);
+    if (old) Object.assign(old, acc, { client: old.client || acc.client });
+    else d.youtube.push(acc);
+    save();
+  },
+  updateYouTube(id, patch) {
+    const a = this.youtube(id);
+    if (!a) return null;
+    Object.assign(a, patch);
+    save();
+    return a;
+  },
+  removeYouTube(id) {
+    const d = load();
+    d.youtube = d.youtube.filter(a => a.id !== id);
     save();
   },
 

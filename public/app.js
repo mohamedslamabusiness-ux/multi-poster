@@ -2,19 +2,31 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = async (url, opts = {}) => {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (res.status === 401) { location.href = '/login'; throw new Error('محتاج تسجل دخول'); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `خطأ ${res.status}`);
   return body;
 };
+const handle = (u) => `<bdi dir="ltr">@${esc(u)}</bdi>`;
 
-const igTag = (u) => `<bdi dir="ltr">@${esc(u)}</bdi>`;
-const PLATFORM = { facebook: 'فيسبوك', instagram: 'إنستجرام', tiktok: 'تيك توك' };
-const PRIVACY = { PUBLIC_TO_EVERYONE: 'الكل', MUTUAL_FOLLOW_FRIENDS: 'الأصدقاء', FOLLOWER_OF_CREATOR: 'المتابعين', SELF_ONLY: 'أنا بس (Private)' };
+const PLATFORM = { facebook: 'فيسبوك', instagram: 'إنستجرام', tiktok: 'تيك توك', youtube: 'يوتيوب شورتس' };
 const STATUS = { pending: 'مستني', queued: 'في الطابور', running: 'شغال', done: 'اتنشر', failed: 'فشل' };
-let accounts = [];   // صفحات فيسبوك (وإنستجرام المربوط)
-let tiktoks = [];    // حسابات تيك توك
+const PRIVACY = { PUBLIC_TO_EVERYONE: 'الكل', MUTUAL_FOLLOW_FRIENDS: 'الأصدقاء', FOLLOWER_OF_CREATOR: 'المتابعين', SELF_ONLY: 'أنا بس (Private)' };
+const ICON = {
+  facebook: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v9h4v-9H17l.5-4h-4V8.9c0-.6.3-.9 1-.9z"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
+  tiktok: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 3c.4 2.3 1.9 3.9 4.2 4.1v3.4c-1.6 0-3-.5-4.2-1.3v6.3a5.9 5.9 0 1 1-5.9-5.9h.6v3.5a2.5 2.5 0 1 0 1.9 2.4V3h3.4z"/></svg>',
+  youtube: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z"/></svg>',
+};
+const CHECK = '<svg class="check-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m5 12 5 5L20 7"/></svg>';
+const MINE = 'حساباتي';
+
+let pages = [];     // صفحات فيسبوك (وإنستجرام المربوط)
+let tiktoks = [];   // حسابات تيك توك
+let youtubes = [];  // قنوات يوتيوب
 let videoSecs = 0;
-const tt = {};       // إعدادات تيك توك لكل حساب: { mode, privacy, allowComment, ..., creator, error }
+let currentClient = null;
+const opts = {};    // إعدادات تيك توك/يوتيوب لكل حساب، بالمفتاح "tiktok:id" أو "youtube:id"
 
 function flash(msg, isError = false) {
   const el = $('#flash');
@@ -25,172 +37,201 @@ function flash(msg, isError = false) {
   flash.t = setTimeout(() => (el.hidden = true), isError ? 12000 : 5000);
 }
 
-/* ---------- الحسابات ---------- */
-function renderAccounts() {
-  const el = $('#accounts');
-  if (!accounts.length && !tiktoks.length) {
-    el.innerHTML = '<p class="muted small">اربط حساباتك وحسابات الكلاينتس من الزراير اللي فوق. كل حساب بيتربط مرة واحدة بس.</p>';
-  } else {
-    const row = (kind, a, sub) => `
-      <div class="account">
-        <img class="avatar" src="${esc(a.picture || '')}" alt="" onerror="this.style.visibility='hidden'">
-        <div class="info"><div>${esc(a.name || a.username || 'حساب')}</div><div class="sub">${sub}</div></div>
-        <input class="client-input" data-kind="${kind}" data-id="${esc(a.id)}" value="${esc(a.client || '')}" placeholder="اسم الكلاينت" title="اكتب اسم الكلاينت عشان الحسابات تتجمّع">
-        <button class="btn link" data-kind="${kind}" data-remove="${esc(a.id)}" title="شيل الحساب">✕</button>
-      </div>`;
-    el.innerHTML =
-      accounts.map(a => row('page', a, a.instagram ? 'فيسبوك · 📷 ' + igTag(a.instagram.username) : 'فيسبوك · مفيش إنستجرام مربوط')).join('') +
-      tiktoks.map(a => row('tiktok', a, 'تيك توك' + (a.username ? ' · ' + igTag(a.username) : ''))).join('');
-  }
-  renderTargets();
-}
-
-const ICON = {
-  facebook: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 8h3V4h-3c-2.8 0-4.5 1.8-4.5 4.6V11H7v4h2.5v9h4v-9H17l.5-4h-4V8.9c0-.6.3-.9 1-.9z"/></svg>',
-  instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
-  tiktok: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 3c.4 2.3 1.9 3.9 4.2 4.1v3.4c-1.6 0-3-.5-4.2-1.3v6.3a5.9 5.9 0 1 1-5.9-5.9h.6v3.5a2.5 2.5 0 1 0 1.9 2.4V3h3.4z"/></svg>',
-};
-const MINE = 'حساباتي';
-
-// بنجمّع كل حسابات الكلاينت (فيسبوك + إنستجرام + تيك توك) في كارت واحد.
-function clientGroups() {
+/* ---------- الكلاينتس وحساباتهم ---------- */
+function clients() {
   const map = new Map();
   const add = (client, item) => {
     const k = client || MINE;
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(item);
   };
-  for (const a of accounts) {
-    add(a.client, { platform: 'facebook', id: a.id, title: 'فيسبوك', sub: esc(a.name) });
+  for (const a of pages) {
+    add(a.client, { platform: 'facebook', id: a.id, sub: esc(a.name) });
     add(a.client, a.instagram
-      ? { platform: 'instagram', id: a.id, title: 'إنستجرام', sub: igTag(a.instagram.username) }
-      : { platform: 'instagram', id: a.id, title: 'إنستجرام', sub: 'مش مربوط بالصفحة', disabled: true, why: `صفحة ${a.name} مش مربوط بيها حساب إنستجرام Business` });
+      ? { platform: 'instagram', id: a.id, sub: handle(a.instagram.username) }
+      : { platform: 'instagram', id: a.id, sub: `صفحة ${esc(a.name)} مش مربوط بيها إنستجرام`, disabled: true });
   }
-  for (const a of tiktoks) add(a.client, { platform: 'tiktok', id: a.id, title: 'تيك توك', sub: a.username ? igTag(a.username) : esc(a.name) });
+  for (const a of tiktoks) add(a.client, { platform: 'tiktok', id: a.id, sub: a.username ? handle(a.username) : esc(a.name) });
+  for (const a of youtubes) add(a.client, { platform: 'youtube', id: a.id, sub: esc(a.name) + (a.handle ? ' · ' + `<bdi dir="ltr">${esc(a.handle)}</bdi>` : '') });
   return [...map.entries()].sort(([a], [b]) => (b === MINE) - (a === MINE) || a.localeCompare(b, 'ar'));
+}
+
+const platformsOf = (items) => [...new Set(items.filter(i => !i.disabled).map(i => i.platform))];
+const optLabel = (name, items) => `
+  <span class="avatar-i">${esc([...name][0] || '؟')}</span>
+  <span><span class="cs-name">${esc(name)}</span>
+  <span class="cs-meta">${platformsOf(items).map(p => ICON[p]).join('')}<span>${items.filter(i => !i.disabled).length} حسابات</span></span></span>`;
+
+function renderClientList() {
+  const q = $('#csSearch').value.trim().toLowerCase();
+  const list = clients().filter(([name]) => !q || name.toLowerCase().includes(q));
+  $('#csList').innerHTML = list.length
+    ? list.map(([name, items], i) => `${i === 1 && list[0][0] === MINE ? '<li class="cs-sep" role="separator"></li>' : ''}
+        <li class="cs-opt" role="option" data-client="${esc(name)}" aria-selected="${name === currentClient}">${optLabel(name, items)}${CHECK}</li>`).join('')
+    : '<li class="cs-empty">مفيش كلاينت بالاسم ده.</li>';
+}
+
+function openClientList(open) {
+  $('#csPop').hidden = !open;
+  $('#csBtn').setAttribute('aria-expanded', String(open));
+  if (open) { $('#csSearch').value = ''; renderClientList(); $('#csSearch').focus(); }
+}
+
+function chooseClient(name) {
+  currentClient = name;
+  openClientList(false);
+  for (const k of Object.keys(opts)) delete opts[k];
+  renderTargets({ selectAll: true });
+}
+
+$('#csBtn').addEventListener('click', () => openClientList($('#csPop').hidden));
+$('#csSearch').addEventListener('input', renderClientList);
+$('#csList').addEventListener('click', (e) => { const li = e.target.closest('[data-client]'); if (li) chooseClient(li.dataset.client); });
+$('#csSearch').addEventListener('keydown', (e) => {
+  const items = [...document.querySelectorAll('#csList [data-client]')];
+  let i = items.findIndex(x => x.classList.contains('active'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    items[i]?.classList.remove('active');
+    i = e.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+    items[i]?.classList.add('active'); items[i]?.scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const pick = items[i] || (items.length === 1 ? items[0] : null);
+    if (pick) chooseClient(pick.dataset.client);
+  } else if (e.key === 'Escape') { openClientList(false); $('#csBtn').focus(); }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#clientSelect')) openClientList(false); });
+
+function renderTargets({ selectAll = false } = {}) {
+  const all = clients();
+  if (!all.length) {
+    $('#csCurrent').innerHTML = '<span class="muted">اربط حساباتك الأول من "الحسابات"</span>';
+    $('#targets').innerHTML = '';
+    updatePicked();
+    return;
+  }
+  if (!currentClient || !all.some(([n]) => n === currentClient)) { currentClient = all[0][0]; selectAll = true; }
+  const items = all.find(([n]) => n === currentClient)[1];
+  $('#csCurrent').innerHTML = optLabel(currentClient, items);
+
+  const checked = selectAll ? new Set(items.filter(i => !i.disabled).map(i => `${i.platform}:${i.id}`)) : pickedSet();
+  $('#targets').innerHTML = items.map(i => {
+    const v = `${i.platform}:${i.id}`;
+    const panel = (i.platform === 'tiktok' || i.platform === 'youtube') ? `<div class="opt-panel" data-opt="${esc(v)}" hidden></div>` : '';
+    return `<div class="acct ${i.disabled ? 'disabled' : ''}">
+      <label class="acct-row">
+        <input type="checkbox" value="${esc(v)}" ${i.disabled ? 'disabled' : ''} ${checked.has(v) ? 'checked' : ''}>
+        <span class="pic">${ICON[i.platform]}</span>
+        <span class="acct-txt"><b>${PLATFORM[i.platform]}</b><small>${i.sub}</small></span>
+        <span class="switch" aria-hidden="true"></span>
+      </label>${panel}</div>`;
+  }).join('');
+  for (const v of checked) if (/^(tiktok|youtube):/.test(v)) openPanel(v);
+  updatePicked();
 }
 
 const pickedSet = () => new Set([...document.querySelectorAll('#targets input[type=checkbox][value]:checked')].map(i => i.value));
 
-function renderTargets() {
-  const el = $('#targets');
-  if (!accounts.length && !tiktoks.length) { el.innerHTML = '<p class="muted">مفيش حسابات متربطة لسه. اربطها من "الحسابات".</p>'; updatePicked(); return; }
-  const checked = pickedSet();
-  el.innerHTML = clientGroups().map(([client, items]) => `
-    <div class="client" data-client="${esc(client)}" data-search="${esc((client + ' ' + items.map(i => i.sub.replace(/<[^>]+>/g, '')).join(' ')).toLowerCase())}">
-      <div class="client-head">
-        <span class="initial">${esc([...client][0] || '؟')}</span>
-        <span class="client-name">${esc(client)}</span>
-        <span class="client-count"></span>
-        <button type="button" class="all-btn" data-all>اختار الكل</button>
-      </div>
-      <div class="chips">
-        ${items.map(i => {
-          const v = `${i.platform}:${i.id}`;
-          return `<label class="chip ${i.platform} ${i.disabled ? 'disabled' : ''}" ${i.why ? `title="${esc(i.why)}"` : ''}>
-            <input type="checkbox" value="${esc(v)}" ${i.disabled ? 'disabled' : ''} ${checked.has(v) ? 'checked' : ''}>
-            <span class="pic">${ICON[i.platform]}</span>
-            <span class="txt"><b>${i.title}</b><small>${i.sub}</small></span>
-            <span class="tick" aria-hidden="true">✓</span>
-          </label>`;
-        }).join('')}
-      </div>
-      ${items.filter(i => i.platform === 'tiktok').map(i => `<div class="tt-settings" data-tt="${esc(i.id)}" ${checked.has('tiktok:' + i.id) ? '' : 'hidden'}></div>`).join('')}
-    </div>`).join('') + '<p class="no-match" id="noMatch" hidden>مفيش حساب بالاسم ده.</p>';
-  for (const id of Object.keys(tt)) if (checked.has('tiktok:' + id)) renderTikTokSettings(id);
-  applySearch();
-  updatePicked();
-}
-
 function updatePicked() {
   const picked = [...pickedSet()];
-  const by = { facebook: 0, instagram: 0, tiktok: 0 };
-  picked.forEach(v => by[v.split(':')[0]]++);
   $('#pickSummary').innerHTML = picked.length
-    ? `مختار <b>${picked.length}</b> ${picked.length === 1 ? 'حساب' : 'حسابات'} · ` + Object.entries(by).filter(([, n]) => n).map(([p, n]) => `${PLATFORM[p]} ${n}`).join(' · ')
-    : 'لسه ما اخترتش';
-  document.querySelectorAll('#targets .client').forEach(c => {
-    const all = c.querySelectorAll('input[value]:not(:disabled)');
-    const on = c.querySelectorAll('input[value]:checked').length;
-    c.classList.toggle('has-picked', on > 0);
-    c.querySelector('.client-count').textContent = on ? `${on} من ${all.length}` : '';
-    c.querySelector('[data-all]').textContent = on === all.length && all.length ? 'شيل الكل' : 'اختار الكل';
-  });
+    ? `هتنشر على <b>${picked.length}</b> ${picked.length === 1 ? 'حساب' : 'حسابات'}: ` + picked.map(v => PLATFORM[v.split(':')[0]]).join('، ')
+    : (currentClient ? 'اختار منصة واحدة على الأقل.' : '');
+  $('#igFeedRow').hidden = !picked.some(v => v.startsWith('instagram:'));
   updateConsent();
 }
 
-function applySearch() {
-  const q = ($('#targetSearch').value || '').trim().toLowerCase();
-  let shown = 0;
-  document.querySelectorAll('#targets .client').forEach(c => {
-    const hit = !q || c.dataset.search.includes(q);
-    c.hidden = !hit; shown += hit;
-  });
-  const nm = $('#noMatch'); if (nm) nm.hidden = shown > 0;
-}
-
-// بنعلّم/نشيل حساب ونفتح إعدادات تيك توك لو لزم.
-function setPicked(input, on) {
-  if (input.disabled || input.checked === on) return;
-  input.checked = on;
-  input.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-$('#targetSearch').addEventListener('input', applySearch);
-document.querySelector('.quick').addEventListener('click', (e) => {
-  const q = e.target.dataset.quick;
-  if (!q) return;
-  const inputs = [...document.querySelectorAll('#targets .client:not([hidden]) input[value]')];
-  if (q === 'none') inputs.forEach(i => setPicked(i, false));
-  else inputs.filter(i => i.value.startsWith(q + ':')).forEach(i => setPicked(i, true));
+$('#targets').addEventListener('change', (e) => {
+  const i = e.target;
+  if (i.matches('.acct-row input')) {
+    if (/^(tiktok|youtube):/.test(i.value)) {
+      if (i.checked) openPanel(i.value);
+      else document.querySelector(`[data-opt="${CSS.escape(i.value)}"]`).hidden = true;
+    }
+    updatePicked();
+    return;
+  }
+  const box = i.closest('.opt-panel');
+  if (!box || !i.dataset.k) return;
+  const s = opts[box.dataset.opt];
+  s[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value;
+  if (s.disclose && s.brandedContent && s.privacy === 'SELF_ONLY') s.privacy = '';
+  if (i.type !== 'text') renderPanel(box.dataset.opt);
+  updateConsent();
 });
-$('#targets').addEventListener('click', (e) => {
-  if (!e.target.matches('[data-all]')) return;
-  const inputs = [...e.target.closest('.client').querySelectorAll('input[value]:not(:disabled)')];
-  const allOn = inputs.every(i => i.checked);
-  inputs.forEach(i => setPicked(i, !allOn));
+$('#targets').addEventListener('input', (e) => {
+  const box = e.target.closest('.opt-panel');
+  if (box && e.target.type === 'text') opts[box.dataset.opt][e.target.dataset.k] = e.target.value;
 });
 
-/* ---------- إعدادات تيك توك (حسب شروط مراجعة تيك توك) ---------- */
-async function openTikTokSettings(id) {
-  tt[id] ??= { mode: 'direct', privacy: '', allowComment: false, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
-  renderTikTokSettings(id);
-  try {
-    tt[id].creator = await api(`/api/tiktok/${id}/creator`);
-    tt[id].error = null;
-  } catch (e) { tt[id].error = e.message; }
-  renderTikTokSettings(id);
+/* ---------- إعدادات تيك توك (حسب شروط مراجعة تيك توك) ويوتيوب ---------- */
+async function openPanel(v) {
+  const [platform, id] = [v.split(':')[0], v.slice(v.indexOf(':') + 1)];
+  if (platform === 'youtube') {
+    opts[v] ??= { title: defaultTitle(), privacy: 'public', madeForKids: '', addShortsTag: true };
+    renderPanel(v);
+    return;
+  }
+  opts[v] ??= { mode: 'direct', privacy: '', allowComment: false, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
+  renderPanel(v);
+  if (opts[v].creator) return;
+  try { opts[v].creator = await api(`/api/tiktok/${id}/creator`); opts[v].error = null; }
+  catch (e) { opts[v].error = e.message; }
+  renderPanel(v);
 }
 
-function renderTikTokSettings(id) {
-  const box = document.querySelector(`[data-tt="${CSS.escape(id)}"]`);
-  if (!box) return;
+const defaultTitle = () => ($('#caption').value.split('\n').find(l => l.trim()) || '').replace(/[<>]/g, '').slice(0, 100);
+
+function renderPanel(v) {
+  const box = document.querySelector(`[data-opt="${CSS.escape(v)}"]`);
+  if (!box || !opts[v]) return;
   box.hidden = false;
-  const s = tt[id], c = s.creator;
+  const s = opts[v];
+  if (v.startsWith('youtube:')) {
+    box.innerHTML = `
+      <label class="block">عنوان الشورت <span class="hint">(أقصاه 100 حرف)</span>
+        <input type="text" data-k="title" maxlength="100" value="${esc(s.title)}" placeholder="عنوان الفيديو على يوتيوب"></label>
+      <div class="row">
+        <label>مين يشوفه؟
+          <select data-k="privacy">
+            <option value="public" ${s.privacy === 'public' ? 'selected' : ''}>عام (Public)</option>
+            <option value="unlisted" ${s.privacy === 'unlisted' ? 'selected' : ''}>باللينك بس (Unlisted)</option>
+            <option value="private" ${s.privacy === 'private' ? 'selected' : ''}>خاص (Private)</option>
+          </select></label>
+      </div>
+      <div class="row"><span>الفيديو معمول للأطفال؟</span>
+        <label><input type="radio" name="kids-${esc(v)}" data-k="madeForKids" value="no" ${s.madeForKids === 'no' ? 'checked' : ''}> لا</label>
+        <label><input type="radio" name="kids-${esc(v)}" data-k="madeForKids" value="yes" ${s.madeForKids === 'yes' ? 'checked' : ''}> أيوه</label>
+      </div>
+      <label><input type="checkbox" data-k="addShortsTag" ${s.addShortsTag ? 'checked' : ''}> ضيف #Shorts للوصف</label>
+      ${videoSecs > 180 ? '<span class="warn">⚠️ الشورت أقصاه 3 دقايق، الفيديو ده هيتنشر كفيديو عادي</span>' : ''}`;
+    return;
+  }
+  const c = s.creator;
   if (s.error) { box.innerHTML = `<span class="warn">⚠️ ${esc(s.error)}</span>`; return; }
   if (!c) { box.innerHTML = '<span class="hint">بيجيب بيانات الحساب من تيك توك…</span>'; return; }
   const tooLong = videoSecs && c.max_video_post_duration_sec && videoSecs > c.max_video_post_duration_sec;
   const inter = (key, label, disabled) => `<label class="${disabled ? 'disabled' : ''}" title="${disabled ? 'صاحب الحساب قافل الخاصية دي من إعدادات تيك توك' : ''}">
       <input type="checkbox" data-k="${key}" ${s[key] && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${label}</label>`;
   box.innerHTML = `
-    <div class="tt-creator">${c.creator_avatar_url ? `<img src="${esc(c.creator_avatar_url)}" alt="">` : ''}
-      <span>هتنشر على: <strong>${esc(c.creator_nickname || '')}</strong> ${c.creator_username ? igTag(c.creator_username) : ''}</span></div>
+    <div class="creator">${c.creator_avatar_url ? `<img src="${esc(c.creator_avatar_url)}" alt="">` : ''}
+      <span>هتنشر على: <b>${esc(c.creator_nickname || '')}</b> ${c.creator_username ? handle(c.creator_username) : ''}</span></div>
     ${tooLong ? `<span class="warn">⚠️ الفيديو أطول من المسموح للحساب ده (${c.max_video_post_duration_sec} ثانية)</span>` : ''}
-    <div class="opts">
-      <label><input type="radio" name="mode-${esc(id)}" data-k="mode" value="direct" ${s.mode === 'direct' ? 'checked' : ''}> انشر مباشرة</label>
-      <label><input type="radio" name="mode-${esc(id)}" data-k="mode" value="inbox" ${s.mode === 'inbox' ? 'checked' : ''}> ابعته مسودة لتطبيق تيك توك</label>
+    <div class="row">
+      <label><input type="radio" name="mode-${esc(v)}" data-k="mode" value="direct" ${s.mode === 'direct' ? 'checked' : ''}> انشر مباشرة</label>
+      <label><input type="radio" name="mode-${esc(v)}" data-k="mode" value="inbox" ${s.mode === 'inbox' ? 'checked' : ''}> ابعته مسودة لتطبيق تيك توك</label>
     </div>
-    ${s.mode === 'inbox' ? `<span class="hint">الفيديو هيوصلك إشعار في تطبيق تيك توك، تكمّل منه الكابشن والصوت وتدوس نشر. دي الطريقة اللي بتشتغل للنشر العام لحد ما تيك توك يوافق على التطبيق.</span>` : `
-    <label>مين يشوف الفيديو؟
+    ${s.mode === 'inbox' ? `<span class="hint">الفيديو هيوصلك إشعار في تطبيق تيك توك، تكمّل منه وتدوس نشر. دي الطريقة اللي بتنشر عام لحد ما تيك توك يوافق على التطبيق.</span>` : `
+    <div class="row"><label>مين يشوف الفيديو؟
       <select data-k="privacy">
         <option value="" ${!s.privacy ? 'selected' : ''} disabled>اختار…</option>
         ${(c.privacy_level_options || []).map(o => {
           const blocked = o === 'SELF_ONLY' && s.disclose && s.brandedContent;
           return `<option value="${esc(o)}" ${s.privacy === o ? 'selected' : ''} ${blocked ? 'disabled' : ''}>${esc(PRIVACY[o] || o)}${blocked ? ' — مش متاح للمحتوى المدفوع' : ''}</option>`;
         }).join('')}
-      </select></label>
-    <div class="opts">
-      <span>السماح بـ:</span>
+      </select></label></div>
+    <div class="row"><span>السماح بـ:</span>
       ${inter('allowComment', 'التعليقات', c.comment_disabled)}
       ${inter('allowDuet', 'Duet', c.duet_disabled)}
       ${inter('allowStitch', 'Stitch', c.stitch_disabled)}
@@ -201,52 +242,60 @@ function renderTikTokSettings(id) {
       <label><input type="checkbox" data-k="brandedContent" ${s.brandedContent ? 'checked' : ''}> محتوى مدفوع لبراند تاني — هيظهر عليه "Paid partnership"</label>
       ${!s.yourBrand && !s.brandedContent ? '<span class="warn">اختار واحد على الأقل</span>' : ''}
     </div>` : ''}
-    <span class="hint">ممكن ياخد كام دقيقة لحد ما الفيديو يظهر على الحساب بعد النشر.</span>`}`;
+    <span class="hint">ممكن ياخد كام دقيقة لحد ما الفيديو يظهر على الحساب.</span>`}`;
 }
 
 function updateConsent() {
-  const selected = [...document.querySelectorAll('#targets input[value^="tiktok:"]:checked')].map(i => i.value.slice(7));
+  const tts = [...pickedSet()].filter(v => v.startsWith('tiktok:'));
   const el = $('#ttConsent');
-  if (!selected.length) { el.hidden = true; return; }
-  const branded = selected.some(id => tt[id]?.mode === 'direct' && tt[id]?.disclose && tt[id]?.brandedContent);
+  if (!tts.length) { el.hidden = true; return; }
+  const branded = tts.some(v => opts[v]?.mode === 'direct' && opts[v]?.disclose && opts[v]?.brandedContent);
   el.innerHTML = `بالنشر على تيك توك، أنت موافق على ${branded ? '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a> و' : ''}<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a> الخاصة بتيك توك.`;
   el.hidden = false;
 }
 
-$('#targets').addEventListener('change', (e) => {
-  const i = e.target;
-  if (i.value?.startsWith('tiktok:') && i.type === 'checkbox') {
-    const id = i.value.slice(7);
-    const box = document.querySelector(`[data-tt="${CSS.escape(id)}"]`);
-    if (i.checked) openTikTokSettings(id); else if (box) box.hidden = true;
-    updatePicked();
-    return;
+/* ---------- قائمة الحسابات (اللوحة الجانبية) ---------- */
+function renderAccounts() {
+  const el = $('#accounts');
+  const rows = [
+    ...pages.map(a => ({ kind: 'page', a, sub: 'فيسبوك' + (a.instagram ? ' + إنستجرام ' + handle(a.instagram.username) : '') })),
+    ...tiktoks.map(a => ({ kind: 'tiktok', a, sub: 'تيك توك' + (a.username ? ' ' + handle(a.username) : '') })),
+    ...youtubes.map(a => ({ kind: 'youtube', a, sub: 'يوتيوب' + (a.handle ? ` <bdi dir="ltr">${esc(a.handle)}</bdi>` : '') })),
+  ];
+  if (!rows.length) {
+    el.innerHTML = '<p class="muted small">اربط حساباتك وحسابات الكلاينتس. كل حساب بيتربط مرة واحدة بس، وبعدين تكتب اسم الكلاينت جنبه.</p>';
+  } else {
+    const groups = new Map();
+    for (const r of rows) { const k = r.a.client || MINE; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    el.innerHTML = [...groups.entries()].sort(([a], [b]) => (b === MINE) - (a === MINE) || a.localeCompare(b, 'ar')).map(([name, list]) => `
+      <div class="client-block"><h3>${esc(name)}</h3>
+      ${list.map(({ kind, a, sub }) => `
+        <div class="account">
+          <span class="pic">${ICON[kind === 'page' ? 'facebook' : kind]}</span>
+          <div class="info"><div>${esc(a.name || a.username || 'حساب')}</div><div class="sub">${sub}</div></div>
+          <input class="client-input" data-kind="${kind}" data-id="${esc(a.id)}" value="${esc(a.client || '')}" placeholder="اسم الكلاينت" title="اكتب اسم الكلاينت عشان الحسابات تتجمّع تحته">
+          <button class="btn link" data-kind="${kind}" data-remove="${esc(a.id)}" title="شيل الحساب" aria-label="شيل الحساب">✕</button>
+        </div>`).join('')}</div>`).join('');
   }
-  if (i.matches('input[value]') && i.type === 'checkbox' && !i.closest('.tt-settings')) { updatePicked(); return; }
-  const box = i.closest('.tt-settings');
-  if (!box || !i.dataset.k) return;
-  const s = tt[box.dataset.tt];
-  s[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.value;
-  if (s.disclose && s.brandedContent && s.privacy === 'SELF_ONLY') s.privacy = '';
-  renderTikTokSettings(box.dataset.tt);
-  updateConsent();
-});
+  renderTargets();
+}
+
+const accountUrl = (kind, id) => `${{ page: '/api/accounts', tiktok: '/api/tiktok', youtube: '/api/youtube' }[kind]}/${id}`;
 
 async function loadAccounts() {
-  ({ pages: accounts, tiktok: tiktoks } = await api('/api/accounts'));
+  ({ pages, tiktok: tiktoks, youtube: youtubes = [] } = await api('/api/accounts'));
   renderAccounts();
 }
 
 $('#accounts').addEventListener('change', async (e) => {
   if (!e.target.matches('.client-input')) return;
-  const base = e.target.dataset.kind === 'tiktok' ? '/api/tiktok' : '/api/accounts';
-  await api(`${base}/${e.target.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ client: e.target.value }) });
+  await api(accountUrl(e.target.dataset.kind, e.target.dataset.id), { method: 'PATCH', body: JSON.stringify({ client: e.target.value }) });
   await loadAccounts();
 });
 $('#accounts').addEventListener('click', async (e) => {
   const id = e.target.dataset.remove;
   if (!id || !confirm('تشيل الحساب ده من التول؟')) return;
-  await api(`${e.target.dataset.kind === 'tiktok' ? '/api/tiktok' : '/api/accounts'}/${id}`, { method: 'DELETE' });
+  await api(accountUrl(e.target.dataset.kind, id), { method: 'DELETE' });
   await loadAccounts();
 });
 
@@ -260,7 +309,7 @@ function showVideo(file) {
   v.onloadedmetadata = () => {
     const secs = Math.round(v.duration);
     videoSecs = secs;
-    Object.keys(tt).forEach(renderTikTokSettings);
+    Object.keys(opts).forEach(renderPanel);
     const ratio = v.videoWidth && v.videoHeight ? (v.videoHeight / v.videoWidth) : 0;
     const warn = [];
     if (ratio && ratio < 1.6) warn.push('⚠️ الفيديو مش رأسي 9:16');
@@ -282,6 +331,16 @@ drop.addEventListener('drop', (e) => {
 $('#caption').addEventListener('input', (e) => {
   $('#capCount').textContent = e.target.value.length;
   $('.count').classList.toggle('over', e.target.value.length > 2200);
+  // عنوان يوتيوب بيمشي مع أول سطر في الكابشن لحد ما تعدّله بإيدك
+  for (const [v, s] of Object.entries(opts)) {
+    if (!v.startsWith('youtube:') || s.titleEdited) continue;
+    s.title = defaultTitle();
+    const input = document.querySelector(`[data-opt="${CSS.escape(v)}"] input[data-k="title"]`);
+    if (input) input.value = s.title;
+  }
+});
+$('#targets').addEventListener('keydown', (e) => {
+  if (e.target.dataset?.k === 'title') { const box = e.target.closest('.opt-panel'); opts[box.dataset.opt].titleEdited = true; }
 });
 document.querySelectorAll('input[name="when"]').forEach(r => r.addEventListener('change', () => {
   $('#scheduledAt').hidden = $('input[name="when"]:checked').value !== 'later';
@@ -291,21 +350,26 @@ document.querySelectorAll('input[name="when"]').forEach(r => r.addEventListener(
 $('#composer').addEventListener('submit', (e) => {
   e.preventDefault();
   const file = videoInput.files[0];
-  const targets = [...document.querySelectorAll('#targets input[type=checkbox][value]:checked')].map(i => {
-    const [platform, ...rest] = i.value.split(':');
-    const accountId = rest.join(':');
-    if (platform !== 'tiktok') return { platform, accountId };
-    const { creator, error, ...settings } = tt[accountId] || {};
+  const targets = [...pickedSet()].map(v => {
+    const platform = v.split(':')[0], accountId = v.slice(platform.length + 1);
+    if (platform !== 'tiktok' && platform !== 'youtube') return { platform, accountId };
+    const { creator, error, titleEdited, ...settings } = opts[v] || {};
     return { platform, accountId, settings };
   });
-  for (const t of targets.filter(t => t.platform === 'tiktok')) {
-    const name = tiktoks.find(a => a.id === t.accountId)?.name || 'تيك توك';
-    if (!tt[t.accountId]?.creator) return flash(`استنى لحد ما بيانات حساب ${name} تحمّل`, true);
-    if (t.settings.mode === 'direct' && !t.settings.privacy) return flash(`${name}: اختار مين يشوف الفيديو`, true);
-    if (t.settings.mode === 'direct' && t.settings.disclose && !t.settings.yourBrand && !t.settings.brandedContent) return flash(`${name}: اختار نوع الإعلان`, true);
-  }
   if (!file) return flash('ارفع الفيديو الأول', true);
   if (!targets.length) return flash('اختار منصة واحدة على الأقل', true);
+  for (const t of targets) {
+    if (t.platform === 'tiktok') {
+      const name = tiktoks.find(a => a.id === t.accountId)?.name || 'تيك توك';
+      if (!opts[`tiktok:${t.accountId}`]?.creator) return flash(`استنى لحد ما بيانات حساب ${name} تحمّل`, true);
+      if (t.settings.mode === 'direct' && !t.settings.privacy) return flash(`${name}: اختار مين يشوف الفيديو`, true);
+      if (t.settings.mode === 'direct' && t.settings.disclose && !t.settings.yourBrand && !t.settings.brandedContent) return flash(`${name}: اختار نوع الإعلان`, true);
+    }
+    if (t.platform === 'youtube') {
+      if (!t.settings.title?.trim()) return flash('يوتيوب: اكتب عنوان للشورت', true);
+      if (!t.settings.madeForKids) return flash('يوتيوب: حدد هل الفيديو معمول للأطفال ولا لأ', true);
+    }
+  }
 
   const later = $('input[name="when"]:checked').value === 'later';
   const when = $('#scheduledAt').value;
@@ -314,7 +378,7 @@ $('#composer').addEventListener('submit', (e) => {
   const fd = new FormData();
   fd.append('video', file);
   fd.append('caption', $('#caption').value);
-  fd.append('captions', JSON.stringify({ facebook: $('#capFacebook').value, instagram: $('#capInstagram').value, tiktok: $('#capTiktok').value }));
+  fd.append('captions', JSON.stringify({ facebook: $('#capFacebook').value, instagram: $('#capInstagram').value, tiktok: $('#capTiktok').value, youtube: $('#capYoutube').value }));
   fd.append('targets', JSON.stringify(targets));
   fd.append('igShareToFeed', String($('#igFeed').checked));
   if (later) fd.append('scheduledAt', new Date(when).toISOString());
@@ -328,13 +392,14 @@ $('#composer').addEventListener('submit', (e) => {
     btn.disabled = false; btn.textContent = 'انشر'; bar.hidden = true; bar.firstElementChild.style.width = 0;
     let body = {}; try { body = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status === 201) {
-      flash(later ? 'تمام، البوست اتجدول ✅' : 'بدأ النشر — تابع الحالة في "البوستات" ✅');
+      flash(later ? 'تمام، البوست اتجدول' : 'بدأ النشر — تابع الحالة في "البوستات"');
       e.target.reset(); $('#preview').hidden = true; $('#dropHint').hidden = false; $('#videoMeta').hidden = true;
       $('#capCount').textContent = 0; $('#scheduledAt').hidden = true; videoSecs = 0;
-      for (const k of Object.keys(tt)) delete tt[k];
-      renderTargets();
+      for (const k of Object.keys(opts)) delete opts[k];
+      renderTargets({ selectAll: true });
       loadPosts();
-    } else flash(body.error || 'حصل خطأ في الرفع', true);
+    } else if (xhr.status === 401) location.href = '/login';
+    else flash(body.error || 'حصل خطأ في الرفع', true);
   };
   xhr.send(fd);
 });
@@ -342,29 +407,32 @@ $('#composer').addEventListener('submit', (e) => {
 /* ---------- البوستات ---------- */
 const fmt = (iso) => iso ? new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
+function who(t) {
+  const id = t.accountId ?? t.pageId;
+  if (t.platform === 'tiktok') { const a = tiktoks.find(x => x.id === id); return a ? (a.username ? handle(a.username) : esc(a.name)) : 'حساب اتشال'; }
+  if (t.platform === 'youtube') { const a = youtubes.find(x => x.id === id); return a ? esc(a.name) : 'قناة اتشالت'; }
+  const a = pages.find(x => x.id === id);
+  return t.platform === 'instagram' && a?.instagram ? handle(a.instagram.username) : esc(a?.name || 'حساب اتشال');
+}
+
 function renderPosts(posts) {
   const el = $('#posts');
-  if (!posts.length) { el.innerHTML = '<p class="muted">لسه منزلتش حاجة.</p>'; return; }
+  if (!posts.length) { el.innerHTML = '<p class="muted small">لسه منزلتش حاجة.</p>'; return; }
   el.innerHTML = posts.map(p => {
     const rows = p.targets.map(t => {
-      const id = t.accountId ?? t.pageId;
-      const r = p.results[`${t.platform}:${id}`] || {};
-      let who;
-      if (t.platform === 'tiktok') { const a = tiktoks.find(x => x.id === id); who = a ? (a.username ? igTag(a.username) : esc(a.name)) : 'حساب اتشال'; }
-      else { const a = accounts.find(x => x.id === id); who = t.platform === 'instagram' && a?.instagram ? igTag(a.instagram.username) : esc(a?.name || 'حساب اتشال'); }
-      const label = `${PLATFORM[t.platform]} · ${who}`;
+      const r = p.results[`${t.platform}:${t.accountId ?? t.pageId}`] || {};
       const note = r.note ? ` <span class="note">${esc(r.note)}</span>` : '';
       const extra = r.status === 'done' && r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">افتح</a>${note}`
         : r.status === 'done' ? note
-        : r.status === 'running' && r.step ? `<span class="muted">${esc(r.step)}…</span>`
+        : r.status === 'running' && r.step ? `<span class="note">${esc(r.step)}…</span>`
         : r.status === 'failed' ? `<span class="err">${esc(r.error || '')}</span>` : '';
-      return `<div class="result"><span class="dot ${esc(r.status)}"></span><span>${label} — ${STATUS[r.status] || ''}</span> ${extra}</div>`;
+      return `<div class="result"><span class="dot ${esc(r.status)}"></span><span>${PLATFORM[t.platform]} · ${who(t)} — ${STATUS[r.status] || ''}</span> ${extra}</div>`;
     }).join('');
     const when = p.status === 'scheduled' ? `🕒 ${fmt(p.scheduledAt)}` : fmt(p.finishedAt || p.createdAt);
     const actions = [
-      p.status === 'scheduled' ? `<button class="btn small" data-now="${p.id}">انشر دلوقتي</button>` : '',
-      ['failed', 'partial'].includes(p.status) ? `<button class="btn small" data-retry="${p.id}">جرّب تاني على اللي فشل</button>` : '',
-      p.status !== 'running' ? `<button class="btn small link" data-del="${p.id}">مسح</button>` : '',
+      p.status === 'scheduled' ? `<button class="btn small" data-now="${esc(p.id)}">انشر دلوقتي</button>` : '',
+      ['failed', 'partial'].includes(p.status) ? `<button class="btn small" data-retry="${esc(p.id)}">جرّب تاني على اللي فشل</button>` : '',
+      p.status !== 'running' ? `<button class="btn small link" data-del="${esc(p.id)}">مسح</button>` : '',
     ].join('');
     return `<div class="post">
       <div class="post-head"><span class="post-title" title="${esc(p.caption)}">${esc(p.caption?.split('\n')[0] || p.videoName)}</span><span class="post-when">${when}</span></div>
@@ -392,15 +460,17 @@ $('#posts').addEventListener('click', async (e) => {
 /* ---------- البداية ---------- */
 (async () => {
   const q = new URLSearchParams(location.search);
-  if (q.get('connected') === 'tiktok') flash('اتربط حساب تيك توك ✅');
-  else if (q.get('connected')) flash(`اتربط ${q.get('connected')} صفحة ✅`);
+  const c = q.get('connected');
+  if (c === 'tiktok') flash('اتربط حساب تيك توك');
+  else if (c === 'youtube') flash('اتربطت قناة يوتيوب');
+  else if (c) flash(`اتربط ${c} صفحة`);
   if (q.get('error')) flash(q.get('error'), true);
   if (q.size) history.replaceState(null, '', '/');
 
   const status = await api('/api/status');
-  const missing = [!status.metaConfigured && 'Meta', !status.tiktokConfigured && 'TikTok'].filter(Boolean);
+  const missing = [!status.metaConfigured && 'Meta', !status.tiktokConfigured && 'TikTok', !status.youtubeConfigured && 'Google (يوتيوب)'].filter(Boolean);
   $('#setupHint').hidden = !missing.length;
-  $('#setupHint').innerHTML = `لسه محتاج تحط بيانات تطبيق ${missing.join(' و ')} في ملف <code>.env</code> — الخطوات في README.`;
+  $('#setupHint').innerHTML = `لسه محتاج تحط بيانات ${missing.join(' و ')} في الإعدادات — الخطوات في README.`;
   const now = new Date(Date.now() + 3600e3);
   $('#scheduledAt').min = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
   $('#scheduledAt').value = new Date(now - now.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);

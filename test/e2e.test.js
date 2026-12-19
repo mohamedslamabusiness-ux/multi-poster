@@ -10,6 +10,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-'));
 const calls = [];
 const statusCalls = {};
 const initBodies = [];
+const ytInits = [];
 let mock, app, base;
 
 function startMock() {
@@ -72,6 +73,21 @@ function startMock() {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end('{"data":{"status":"PUBLISH_COMPLETE","publicaly_available_post_id":[7300000000000000001]},"error":{"code":"ok","message":""}}');
       }
+      // ---------- YouTube ----------
+      if (p === 'token') {
+        if (form.grant_type === 'refresh_token') return json({ access_token: 'YA2', expires_in: 3599 });
+        return json({ access_token: 'YA', refresh_token: 'YR', expires_in: 3599, scope: 'https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly' });
+      }
+      if (p === 'youtube/v3/channels') return json({ items: [{ id: 'UC1', snippet: { title: 'قناتي', customUrl: '@mychannel', thumbnails: { default: { url: 'https://x/c.jpg' } } } }] });
+      if (p === 'upload/youtube/v3/videos' && q.uploadType === 'resumable') {
+        ytInits.push({ body: body2, headers: req.headers });
+        if (body2.snippet?.title === 'QUOTA') return json({ error: { code: 403, message: 'quota', errors: [{ reason: 'quotaExceeded' }] } }, 403);
+        res.writeHead(200, { Location: `http://127.0.0.1:${port}/yt-upload/abc` }); return res.end();
+      }
+      if (p === 'yt-upload/abc' && req.method === 'PUT') {
+        if (Number(req.headers['content-length']) !== body.length) return json({ error: { code: 400, message: 'bad length' } }, 400);
+        return json({ id: 'VID123', status: { uploadStatus: 'uploaded' } });
+      }
       json({ error: { message: 'not mocked: ' + p } }, 404);
     }).listen(0, '127.0.0.1', resolve);
   });
@@ -82,6 +98,7 @@ before(async () => {
   const m = `http://127.0.0.1:${mock.address().port}`;
   Object.assign(process.env, {
     META_APP_ID: 'app', META_APP_SECRET: 'sec', GRAPH_BASE: m, RUPLOAD_BASE: m, DIALOG_BASE: m,
+    GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsec', GOOGLE_AUTH_BASE: m, GOOGLE_TOKEN_URL: m + '/token', YOUTUBE_API_BASE: m,
     TIKTOK_CLIENT_KEY: 'ttkey', TIKTOK_CLIENT_SECRET: 'ttsec', TIKTOK_API_BASE: m, TIKTOK_AUTH_BASE: m,
     DATA_DIR: path.join(tmp, 'data'), UPLOADS_DIR: path.join(tmp, 'uploads'),
     POLL_INTERVAL_MS: '10', BASE_URL: 'http://localhost:3999',
@@ -287,4 +304,78 @@ test('تقسيم الفيديوهات الكبيرة لأجزاء', async () => 
   const big = chunkPlan(205 * MB);
   assert.equal(big.count, 20);
   assert.ok(205 * MB - (big.count - 1) * big.chunkSize <= 128 * MB, 'آخر جزء أقل من 128 ميجا');
+});
+
+/* ---------------- يوتيوب شورتس ---------------- */
+
+const ytTarget = (settings) => ({ platform: 'youtube', accountId: 'UC1', settings });
+const ytOk = { title: 'أول شورت', privacy: 'public', madeForKids: 'no', addShortsTag: true };
+
+test('ربط قناة يوتيوب', async () => {
+  const r = await fetch(`${base}/auth/youtube`, { redirect: 'manual' });
+  const loc = new URL(r.headers.get('location'));
+  assert.equal(loc.pathname, '/o/oauth2/v2/auth');
+  assert.equal(loc.searchParams.get('access_type'), 'offline');
+  assert.match(loc.searchParams.get('scope'), /youtube\.upload/);
+  const cb = await fetch(`${base}/auth/youtube/callback?code=g1&state=${loc.searchParams.get('state')}`, { redirect: 'manual' });
+  assert.equal(cb.headers.get('location'), '/?connected=youtube');
+  const { youtube } = await (await fetch(`${base}/api/accounts`)).json();
+  assert.equal(youtube[0].name, 'قناتي');
+  assert.equal(youtube[0].handle, '@mychannel');
+  assert.ok(!('accessToken' in youtube[0]) && !('refreshToken' in youtube[0]));
+});
+
+test('رفع شورت على يوتيوب مع باقي المنصات في نفس البوست', async () => {
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({
+    caption: 'كابشن أساسي', captions: { youtube: 'وصف يوتيوب #تسويق' },
+    targets: [{ platform: 'facebook', accountId: 'P1' }, ytTarget(ytOk)],
+  }) });
+  assert.equal(r.status, 201);
+  const p = await waitFor((await r.json()).id, ['done', 'partial', 'failed']);
+  assert.equal(p.status, 'done', JSON.stringify(p.results));
+  assert.equal(p.results['youtube:UC1'].url, 'https://www.youtube.com/shorts/VID123');
+  const init = ytInits.at(-1);
+  assert.equal(init.headers.authorization, 'Bearer YA');
+  assert.equal(init.headers['x-upload-content-length'], '50000');
+  assert.equal(init.body.snippet.title, 'أول شورت');
+  assert.equal(init.body.snippet.description, 'وصف يوتيوب #تسويق\n\n#Shorts');
+  assert.deepEqual(init.body.snippet.tags, ['تسويق', 'Shorts']);
+  assert.equal(init.body.status.privacyStatus, 'public');
+  assert.equal(init.body.status.selfDeclaredMadeForKids, false);
+});
+
+test('التحقق من إعدادات يوتيوب', async () => {
+  const post = (settings) => fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ytTarget(settings)] }) });
+  let r = await post({ ...ytOk, title: '' });
+  assert.match((await r.json()).error, /عنوان/);
+  r = await post({ ...ytOk, madeForKids: '' });
+  assert.match((await r.json()).error, /للأطفال/);
+  r = await post({ ...ytOk, title: 'x'.repeat(101) });
+  assert.match((await r.json()).error, /100/);
+  r = await post({ ...ytOk, privacy: 'friends' });
+  assert.equal(r.status, 400);
+});
+
+test('أخطاء يوتيوب بتظهر برسالة مفهومة', async () => {
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ytTarget({ ...ytOk, title: 'QUOTA' })] }) });
+  const p = await waitFor((await r.json()).id, ['done', 'failed']);
+  assert.equal(p.status, 'failed');
+  assert.match(p.results['youtube:UC1'].error, /للحد اليومي/);
+});
+
+test('توكن يوتيوب بيتجدد لوحده', async () => {
+  const { store } = await import('../src/store.js');
+  store.updateYouTube('UC1', { expiresAt: new Date(Date.now() - 1000).toISOString() });
+  const r = await fetch(`${base}/api/posts`, { method: 'POST', body: videoForm({ caption: 'x', targets: [ytTarget(ytOk)] }) });
+  const p = await waitFor((await r.json()).id, ['done', 'failed']);
+  assert.equal(p.status, 'done', JSON.stringify(p.results));
+  assert.equal(ytInits.at(-1).headers.authorization, 'Bearer YA2');
+  assert.equal(store.youtube('UC1').refreshToken, 'YR', 'الـ refresh token القديم بيفضل محفوظ');
+});
+
+test('الوصف: #Shorts مش بيتكرر', async () => {
+  const { buildDescription } = await import('../src/youtube.js');
+  assert.equal(buildDescription('فيديو #shorts', true), 'فيديو #shorts');
+  assert.equal(buildDescription('', true), '#Shorts');
+  assert.equal(buildDescription('x', false), 'x');
 });

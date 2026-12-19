@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>دخول — نشر في كل حتة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="login">
+    <form class="card" method="post" action="/login">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
+      <h1>أهلًا بيك</h1>
+      <p class="muted">اكتب كلمة السر عشان تدخل على التول.</p>
+      <input type="password" name="password" id="password" placeholder="كلمة السر" autocomplete="current-password" required autofocus aria-label="كلمة السر">
+      <p class="err" id="err" hidden></p>
+      <button type="submit" class="btn primary">دخول</button>
+    </form>
+  </main>
+  <script>
+    const e = new URLSearchParams(location.search).get('e');
+    const msg = { wrong: 'كلمة السر غلط، جرّب تاني.', many: 'محاولات كتير غلط. استنى ربع ساعة وجرّب تاني.' }[e];
+    if (msg) { const el = document.getElementById('err'); el.textContent = msg; el.hidden = false; }
+  </script>
+</body>
+</html>

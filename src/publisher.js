@@ -4,6 +4,7 @@ import { store } from './store.js';
 import { config } from './config.js';
 import { publishFacebookReel, publishInstagramReel } from './meta.js';
 import { publishTikTok, ensureFreshToken } from './tiktok.js';
+import * as youtube from './youtube.js';
 
 const running = new Set();
 
@@ -30,6 +31,11 @@ async function runTarget(post, target) {
       if (!account) throw new Error('حساب تيك توك اتشال من التول');
       account = await ensureFreshToken(account, (fresh) => store.updateTikTok(fresh.id, fresh));
       r = await publishTikTok({ account, filePath: post.videoPath, caption, settings: target.settings, onStep });
+    } else if (target.platform === 'youtube') {
+      let account = store.youtube(accountIdOf(target));
+      if (!account) throw new Error('قناة اليوتيوب اتشالت من التول');
+      account = await youtube.ensureFreshToken(account, (fresh) => store.updateYouTube(fresh.id, fresh));
+      r = await youtube.publishShort({ account, filePath: post.videoPath, caption, settings: target.settings, onStep });
     } else {
       const page = store.page(accountIdOf(target));
       if (!page) throw new Error('الصفحة اتشالت من التول');

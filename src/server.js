@@ -7,7 +7,16 @@ import { config } from './config.js';
 import { store, newId } from './store.js';
 import { loginUrl, exchangeCodeForPages, instagramQuota } from './meta.js';
 import * as tiktok from './tiktok.js';
+import * as youtube from './youtube.js';
+import { installAuth } from './auth.js';
 import { runPost, startScheduler, targetKey, accountIdOf } from './publisher.js';
+
+const pickYouTubeSettings = (s = {}) => ({
+  title: String(s.title || '').trim(),
+  privacy: s.privacy,
+  madeForKids: s.madeForKids,
+  addShortsTag: s.addShortsTag !== false,
+});
 
 const pickTikTokSettings = (s = {}) => ({
   mode: s.mode,
@@ -24,18 +33,10 @@ export function createApp() {
   const app = express();
   app.use(express.json());
 
-  // كلمة سر اختيارية — مهمة لو التول هتشتغل على سيرفر على النت.
-  if (config.appPassword) {
-    app.use((req, res, next) => {
-      if (req.path === '/auth/meta/callback' || req.path === '/auth/tiktok/callback') return next();
-      const [, b64] = (req.headers.authorization || '').split(' ');
-      const pass = b64 ? Buffer.from(b64, 'base64').toString().split(':').slice(1).join(':') : '';
-      const ok = pass.length === config.appPassword.length &&
-        crypto.timingSafeEqual(Buffer.from(pass), Buffer.from(config.appPassword));
-      if (ok) return next();
-      res.set('WWW-Authenticate', 'Basic realm="multi-poster"').status(401).send('محتاج كلمة السر');
-    });
-  }
+  app.set('trust proxy', 1);
+  app.use(express.urlencoded({ extended: false }));
+  app.get('/healthz', (req, res) => res.send('ok'));
+  installAuth(app);
 
   app.use(express.static(config.publicDir));
 
@@ -99,14 +100,39 @@ export function createApp() {
     }
   });
 
+  /* ---------- ربط قنوات يوتيوب ---------- */
+  app.get('/auth/youtube', (req, res) => {
+    if (!config.google.clientId || !config.google.clientSecret) {
+      return res.status(400).send('لازم تحط GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في الإعدادات الأول (شوف README).');
+    }
+    const state = crypto.randomBytes(16).toString('hex');
+    states.set(state, Date.now());
+    res.redirect(youtube.loginUrl(state));
+  });
+
+  app.get('/auth/youtube/callback', async (req, res) => {
+    const { code, state, error } = req.query;
+    if (error) return res.redirect(`/?error=${encodeURIComponent(error === 'access_denied' ? 'إلغيت ربط يوتيوب' : error)}`);
+    if (!state || !states.has(state)) return res.redirect('/?error=' + encodeURIComponent('طلب الدخول انتهى، جرّب تاني'));
+    states.delete(state);
+    try {
+      store.upsertYouTube(await youtube.exchangeCode(code));
+      res.redirect('/?connected=youtube');
+    } catch (e) {
+      res.redirect('/?error=' + encodeURIComponent(e.message));
+    }
+  });
+
   /* ---------- الحسابات ---------- */
   const publicPage = ({ token, ...p }) => p;
   const publicTikTok = ({ accessToken, refreshToken, ...a }) => a;
+  const publicYouTube = ({ accessToken, refreshToken, ...a }) => a;
 
   app.get('/api/status', (req, res) => {
     res.json({
       metaConfigured: Boolean(config.meta.appId && config.meta.appSecret),
       tiktokConfigured: Boolean(config.tiktok.clientKey && config.tiktok.clientSecret),
+      youtubeConfigured: Boolean(config.google.clientId && config.google.clientSecret),
       baseUrl: config.baseUrl,
     });
   });
@@ -114,7 +140,15 @@ export function createApp() {
   app.get('/api/accounts', (req, res) => res.json({
     pages: store.pages().map(publicPage),
     tiktok: store.tiktokAccounts().map(publicTikTok),
+    youtube: store.youtubeAccounts().map(publicYouTube),
   }));
+
+  app.patch('/api/youtube/:id', (req, res) => {
+    const a = store.updateYouTube(req.params.id, { client: String(req.body.client || '').trim() });
+    a ? res.json(publicYouTube(a)) : res.status(404).json({ error: 'مش موجودة' });
+  });
+
+  app.delete('/api/youtube/:id', (req, res) => { store.removeYouTube(req.params.id); res.json({ ok: true }); });
 
   app.patch('/api/tiktok/:id', (req, res) => {
     const a = store.updateTikTok(req.params.id, { client: String(req.body.client || '').trim() });
@@ -165,6 +199,12 @@ export function createApp() {
           try { tiktok.validateSettings(t.settings); } catch (e) { throw new Error(`${acc.name || 'تيك توك'}: ${e.message}`); }
           continue;
         }
+        if (t.platform === 'youtube') {
+          const acc = store.youtube(accountIdOf(t));
+          if (!acc) throw new Error('قناة اليوتيوب مش موجودة');
+          try { youtube.validateSettings(t.settings); } catch (e) { throw new Error(`يوتيوب (${acc.name}): ${e.message}`); }
+          continue;
+        }
         const page = store.page(accountIdOf(t));
         if (!page) throw new Error('حساب مش موجود');
         if (!['facebook', 'instagram'].includes(t.platform)) throw new Error('منصة مش مدعومة');
@@ -198,6 +238,7 @@ export function createApp() {
           platform: t.platform,
           accountId: accountIdOf(t),
           ...(t.platform === 'tiktok' ? { settings: pickTikTokSettings(t.settings) } : {}),
+          ...(t.platform === 'youtube' ? { settings: pickYouTubeSettings(t.settings) } : {}),
         })),
         results: Object.fromEntries(targets.map(t => [targetKey(t), { status: 'pending' }])),
         scheduledAt: scheduledAt ? scheduledAt.toISOString() : null,
@@ -245,6 +286,10 @@ export function createApp() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  if (config.isHosted && !config.appPassword) {
+    console.error('❌ التول شغالة على سيرفر على النت من غير كلمة سر. حط APP_PASSWORD في الإعدادات وشغّلها تاني.');
+    process.exit(1);
+  }
   createApp().listen(config.port, () => {
     console.log(`✅ التول شغالة: ${config.baseUrl}`);
     if (!config.meta.appId) console.log('⚠️  لسه محتاج تحط بيانات تطبيق Meta في ملف .env (شوف README)');

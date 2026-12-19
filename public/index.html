@@ -5,78 +5,89 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>نشر في كل حتة</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="top">
-    <div class="brand">
-      <span class="logo">▶</span>
-      <div>
-        <h1>نشر في كل حتة</h1>
-        <p>ارفع الفيديو مرة واحدة وانشره على كل المنصات</p>
-      </div>
+    <div class="wrap top-in">
+      <a class="brand" href="/">
+        <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
+        <span>نشر في كل حتة</span>
+      </a>
+      <nav class="platforms" aria-label="المنصات">
+        <span class="pf"><i></i>فيسبوك</span>
+        <span class="pf"><i></i>إنستجرام</span>
+        <span class="pf"><i></i>تيك توك</span>
+        <span class="pf"><i></i>يوتيوب شورتس</span>
+      </nav>
     </div>
-    <nav class="platforms">
-      <span class="pill on">فيسبوك</span>
-      <span class="pill on">إنستجرام</span>
-      <span class="pill on">تيك توك</span>
-      <span class="pill soon" title="المرحلة التالتة">يوتيوب شورتس · قريب</span>
-    </nav>
   </header>
 
-  <div id="flash" class="flash" hidden></div>
+  <div class="wrap"><div id="flash" class="flash" hidden></div></div>
 
-  <main class="grid">
-    <section class="card composer">
-      <h2>بوست جديد</h2>
-      <form id="composer">
-        <label class="drop" id="drop">
-          <input type="file" name="video" id="video" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>
-          <video id="preview" muted playsinline hidden></video>
-          <div class="drop-hint" id="dropHint">
-            <strong>اسحب الفيديو هنا</strong>
-            <span>أو دوس عشان تختاره · MP4 أو MOV · رأسي 9:16</span>
-          </div>
-        </label>
-        <div class="video-meta" id="videoMeta" hidden></div>
+  <main class="wrap grid">
+    <section class="composer">
+      <div class="page-head">
+        <h1>بوست جديد</h1>
+        <p class="muted">ارفع الفيديو مرة واحدة، واختار الكلاينت والمنصات، وانشر.</p>
+      </div>
 
-        <label class="field">
-          <span>الكابشن</span>
-          <textarea name="caption" id="caption" rows="5" placeholder="اكتب الكابشن والهاشتاجات…"></textarea>
-          <small class="count"><span id="capCount">0</span> / 2200</small>
-        </label>
-
-        <details class="custom">
-          <summary>كابشن مختلف لكل منصة (اختياري)</summary>
-          <label class="field"><span>فيسبوك</span>
-            <textarea id="capFacebook" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-          <label class="field"><span>إنستجرام</span>
-            <textarea id="capInstagram" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-          <label class="field"><span>تيك توك</span>
-            <textarea id="capTiktok" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
-        </details>
-
-        <div class="field">
-          <div class="picker-head"><span>هتنشر فين؟</span><span class="pick-summary" id="pickSummary">لسه ما اخترتش</span></div>
-          <div class="picker-tools">
-            <input type="search" id="targetSearch" placeholder="دوّر على كلاينت أو حساب…" aria-label="دوّر على حساب">
-            <div class="quick" role="group" aria-label="اختيار سريع">
-              <button type="button" data-quick="facebook">كل فيسبوك</button>
-              <button type="button" data-quick="instagram">كل إنستجرام</button>
-              <button type="button" data-quick="tiktok">كل تيك توك</button>
-              <button type="button" data-quick="none">مسح</button>
+      <form id="composer" class="card">
+        <div class="step">
+          <div class="step-label"><span>١</span>الفيديو</div>
+          <label class="drop" id="drop">
+            <input type="file" name="video" id="video" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>
+            <video id="preview" muted playsinline hidden></video>
+            <div class="drop-hint" id="dropHint">
+              <span class="up" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+              <strong>اسحب الفيديو هنا أو دوس للاختيار</strong>
+              <span>MP4 أو MOV · رأسي 9:16</span>
             </div>
-          </div>
-          <div id="targets" class="targets"><p class="muted">مفيش حسابات متربطة لسه.</p></div>
+          </label>
+          <div class="video-meta" id="videoMeta" hidden></div>
         </div>
 
-        <label class="check"><input type="checkbox" id="igFeed" checked> اعرض ريل إنستجرام في الفيد كمان</label>
+        <div class="step">
+          <div class="step-label"><span>٢</span>الكابشن</div>
+          <textarea name="caption" id="caption" rows="5" placeholder="اكتب الكابشن والهاشتاجات…" aria-label="الكابشن"></textarea>
+          <div class="under"><details class="custom">
+            <summary>كابشن مختلف لكل منصة</summary>
+            <label class="field"><span>فيسبوك</span>
+              <textarea id="capFacebook" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+            <label class="field"><span>إنستجرام</span>
+              <textarea id="capInstagram" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+            <label class="field"><span>تيك توك</span>
+              <textarea id="capTiktok" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+            <label class="field"><span>يوتيوب (الوصف)</span>
+              <textarea id="capYoutube" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+          </details><small class="count"><span id="capCount">0</span> / 2200</small></div>
+        </div>
 
-        <div class="when">
-          <label class="radio"><input type="radio" name="when" value="now" checked> انشر دلوقتي</label>
-          <label class="radio"><input type="radio" name="when" value="later"> حدد معاد</label>
-          <input type="datetime-local" id="scheduledAt" hidden>
+        <div class="step">
+          <div class="step-label"><span>٣</span>هتنشر فين؟</div>
+          <div class="client-select" id="clientSelect">
+            <button type="button" class="cs-btn" id="csBtn" aria-haspopup="listbox" aria-expanded="false">
+              <span class="cs-current" id="csCurrent"><span class="muted">اختار الكلاينت…</span></span>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="cs-pop" id="csPop" hidden>
+              <input type="search" id="csSearch" placeholder="دوّر على كلاينت…" aria-label="دوّر على كلاينت">
+              <ul role="listbox" id="csList"></ul>
+            </div>
+          </div>
+          <div id="targets" class="targets"></div>
+          <p class="pick-summary" id="pickSummary"></p>
+        </div>
+
+        <div class="step">
+          <div class="step-label"><span>٤</span>إمتى؟</div>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="when" value="now" checked><span>انشر دلوقتي</span></label>
+            <label><input type="radio" name="when" value="later"><span>حدد معاد</span></label>
+          </div>
+          <input type="datetime-local" id="scheduledAt" hidden aria-label="معاد النشر">
+          <label class="check" id="igFeedRow"><input type="checkbox" id="igFeed" checked> اعرض ريل إنستجرام في الفيد كمان</label>
         </div>
 
         <p class="consent" id="ttConsent" hidden></p>
@@ -89,17 +100,18 @@
       <section class="card">
         <div class="row-between">
           <h2>الحسابات</h2>
-          <span class="connect">
-            <a class="btn" href="/auth/meta">+ فيسبوك وإنستجرام</a>
-            <a class="btn" href="/auth/tiktok">+ تيك توك</a>
-          </span>
+        </div>
+        <div class="connect">
+          <a class="btn" href="/auth/meta">+ فيسبوك وإنستجرام</a>
+          <a class="btn" href="/auth/tiktok">+ تيك توك</a>
+          <a class="btn" href="/auth/youtube">+ يوتيوب</a>
         </div>
         <p class="muted small" id="setupHint" hidden></p>
         <div id="accounts"></div>
       </section>
 
       <section class="card">
-        <h2>البوستات</h2>
+        <div class="row-between"><h2>البوستات</h2></div>
         <div id="posts"><p class="muted">لسه منزلتش حاجة.</p></div>
       </section>
     </aside>
