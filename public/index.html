@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>نشر في كل حتة</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo">▶</span>
+      <div>
+        <h1>نشر في كل حتة</h1>
+        <p>ارفع الفيديو مرة واحدة وانشره على كل المنصات</p>
+      </div>
+    </div>
+    <nav class="platforms">
+      <span class="pill on">فيسبوك</span>
+      <span class="pill on">إنستجرام</span>
+      <span class="pill soon" title="المرحلة التانية">تيك توك · قريب</span>
+      <span class="pill soon" title="المرحلة التالتة">يوتيوب شورتس · قريب</span>
+    </nav>
+  </header>
+
+  <div id="flash" class="flash" hidden></div>
+
+  <main class="grid">
+    <section class="card composer">
+      <h2>بوست جديد</h2>
+      <form id="composer">
+        <label class="drop" id="drop">
+          <input type="file" name="video" id="video" accept="video/mp4,video/quicktime,.mp4,.mov" hidden>
+          <video id="preview" muted playsinline hidden></video>
+          <div class="drop-hint" id="dropHint">
+            <strong>اسحب الفيديو هنا</strong>
+            <span>أو دوس عشان تختاره · MP4 أو MOV · رأسي 9:16</span>
+          </div>
+        </label>
+        <div class="video-meta" id="videoMeta" hidden></div>
+
+        <label class="field">
+          <span>الكابشن</span>
+          <textarea name="caption" id="caption" rows="5" placeholder="اكتب الكابشن والهاشتاجات…"></textarea>
+          <small class="count"><span id="capCount">0</span> / 2200</small>
+        </label>
+
+        <details class="custom">
+          <summary>كابشن مختلف لكل منصة (اختياري)</summary>
+          <label class="field"><span>فيسبوك</span>
+            <textarea id="capFacebook" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+          <label class="field"><span>إنستجرام</span>
+            <textarea id="capInstagram" rows="3" placeholder="سيبه فاضي عشان يستخدم الكابشن الأساسي"></textarea></label>
+        </details>
+
+        <div class="field">
+          <span>هتنشر فين؟</span>
+          <div id="targets" class="targets"><p class="muted">مفيش حسابات متربطة لسه.</p></div>
+        </div>
+
+        <label class="check"><input type="checkbox" id="igFeed" checked> اعرض ريل إنستجرام في الفيد كمان</label>
+
+        <div class="when">
+          <label class="radio"><input type="radio" name="when" value="now" checked> انشر دلوقتي</label>
+          <label class="radio"><input type="radio" name="when" value="later"> حدد معاد</label>
+          <input type="datetime-local" id="scheduledAt" hidden>
+        </div>
+
+        <button type="submit" class="btn primary" id="submit">انشر</button>
+        <div class="progress" id="uploadProgress" hidden><div></div></div>
+      </form>
+    </section>
+
+    <aside class="side">
+      <section class="card">
+        <div class="row-between">
+          <h2>الحسابات</h2>
+          <a class="btn" href="/auth/meta" id="connectBtn">+ ربط فيسبوك وإنستجرام</a>
+        </div>
+        <p class="muted small" id="setupHint" hidden>لسه محتاج تحط بيانات تطبيق Meta في ملف <code>.env</code> — الخطوات في README.</p>
+        <div id="accounts"></div>
+      </section>
+
+      <section class="card">
+        <h2>البوستات</h2>
+        <div id="posts"><p class="muted">لسه منزلتش حاجة.</p></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
