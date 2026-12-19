@@ -35,7 +35,6 @@
     'العنوان:': 'Title:', 'العنوان هيتاخد من أول سطر في الكابشن': 'The title comes from the first line of the caption',
     'الحساب ده مش بيسمح بالنشر العام. اختار "أنا بس" أو الإعدادات المخصصة': 'This account can\'t post publicly. Choose "Only me" or custom settings',
     'الحساب ده مش بيسمح بـ "أنا بس". اختار "عام" أو الإعدادات المخصصة': 'This account can\'t post as "Only me". Choose "Public" or custom settings',
-    'اكتب كابشن، عنوان الشورت بيتاخد من أول سطر فيه': 'Write a caption: the Short\'s title comes from its first line',
     // المخصص
     'الكابشن والإعدادات': 'Caption & settings', 'كابشن واحد بيتنشر على كل المنصات.': 'One caption, posted to every platform.',
     'اختار المنصات الأول، وبعدين اكتب الكابشن والإعدادات لكل منصة.': 'Pick the platforms first, then write the caption and settings for each one.',
@@ -80,11 +79,18 @@
     'افتح': 'Open', 'جرّب تاني على اللي فشل': 'Retry failed', 'مسح': 'Delete', 'تمسح البوست ده من القائمة؟ (مش هيتمسح من المنصات)': 'Delete this post from the list? (It stays on the platforms)',
     'حساب اتشال': 'Removed account', 'قناة اتشالت': 'Removed channel',
     'ارفع الفيديو الأول': 'Upload the video first', 'حدد معاد النشر': 'Pick a post time', 'Octopus بيرفع…': 'Octopus is uploading…',
-    'تمام، البوست اتجدول': 'Done, the post is scheduled', 'Octopus بدأ ينشر — تابع الحالة في "البوستات"': 'Octopus started posting — follow along in "Posts"',
+    'تمام، البوست اتجدول': 'Done, the post is scheduled', 'Octopus بدأ ينشر، وتقدر تتابع كل منصة هنا': 'Octopus started posting. Follow each platform here.',
     'حصل خطأ في الرفع': 'Upload failed', 'محتاج تسجل دخول': 'You need to log in', 'خطأ': 'Error',
     '⚠️ الفيديو مش رأسي 9:16': '⚠️ The video isn\'t vertical 9:16', 'الفيديو مش رأسي 9:16': 'The video isn\'t vertical 9:16', 'ميجا': 'MB', 'ثانية': 'sec',
     'اتربط حساب تيك توك': 'TikTok account connected', 'اتربطت قناة يوتيوب': 'YouTube channel connected', 'اتربط': 'Connected',
     'في الإعدادات — الخطوات في README.': 'in the settings — steps in the README.', 'لسه محتاج تحط بيانات': 'You still need to add the details for',
+    // الشريط الجانبي وصفحة البوستات والحسابات
+    'التنقل': 'Navigation', 'ربط حساب': 'Connect an account', 'اربط أول حساب': 'Connect your first account', '+ ربط': '+ Connect',
+    'كل اللي نزل وكل اللي متجدول، وحالة كل منصة لوحدها.': 'Everything posted and scheduled, with the status of each platform.',
+    'اربط حساباتك وحسابات الكلاينتس، واكتب اسم الكلاينت جنب كل حساب عشان يتجمعوا تحته.': 'Connect your accounts and your clients\', then type the client name next to each account to group them.',
+    'الصفحات وحسابات إنستجرام المربوطة بيها، في مرة واحدة.': 'Pages and their linked Instagram accounts, in one go.', 'كل حساب بيتربط لوحده.': 'Each account connects separately.', 'اختار حساب جوجل والقناة.': 'Pick the Google account and channel.',
+    'فلتر البوستات': 'Filter posts', 'متجدول': 'Scheduled', 'فيه مشكلة': 'Needs attention', 'بينشر دلوقتي': 'Posting now', 'بينشر': 'Posting', 'اتنشر جزئيًا': 'Partly published',
+    'مفيش بوستات هنا.': 'No posts here.',
     // الدخول
     'دخول — Octopus': 'Log in — Octopus', 'أهلًا بيك في Octopus': 'Welcome to Octopus', 'اكتب كلمة السر عشان تدخل على التول.': 'Enter your password to continue.',
     'كلمة السر': 'Password', 'دخول': 'Log in', 'كلمة السر غلط، جرّب تاني.': 'Wrong password, try again.', 'محاولات كتير غلط. استنى ربع ساعة وجرّب تاني.': 'Too many wrong attempts. Wait 15 minutes and try again.',
@@ -237,16 +243,14 @@
     lang = next;
     root.lang = next; root.dir = next === 'en' ? 'ltr' : 'rtl';
     if (next === 'en') translateAll(); else { restoreAll(); document.title = titleAr; }
-    const b = document.getElementById('langBtn');
-    if (b) { b.textContent = next === 'en' ? 'ع' : 'EN'; b.setAttribute('aria-label', next === 'en' ? 'عربي' : 'English'); }
+    document.querySelectorAll('[data-lang-btn]').forEach(b => { b.textContent = next === 'en' ? 'ع' : 'EN'; b.setAttribute('aria-label', next === 'en' ? 'عربي' : 'English'); });
     if (fire) window.dispatchEvent(new Event('langchange'));
   }
 
   /* ---------- الوضع الفاتح/الداكن ---------- */
   const dark = () => (root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
   function syncThemeBtn() {
-    const b = document.getElementById('themeBtn');
-    if (b) b.dataset.mode = dark() ? 'dark' : 'light';
+    document.querySelectorAll('[data-theme-btn]').forEach(b => { b.dataset.mode = dark() ? 'dark' : 'light'; });
   }
 
   window.i18n = { t: (s) => t(s), get lang() { return lang; } };
@@ -255,14 +259,14 @@
     obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
     applyLang(lang, false);
     syncThemeBtn();
-    document.getElementById('langBtn')?.addEventListener('click', () => {
+    document.querySelectorAll('[data-lang-btn]').forEach(el => el.addEventListener('click', () => {
       const next = lang === 'en' ? 'ar' : 'en';
       store.set('lang', next); applyLang(next, true);
-    });
-    document.getElementById('themeBtn')?.addEventListener('click', () => {
+    }));
+    document.querySelectorAll('[data-theme-btn]').forEach(el => el.addEventListener('click', () => {
       const next = dark() ? 'light' : 'dark';
       root.dataset.theme = next; store.set('theme', next); syncThemeBtn();
-    });
+    }));
     matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', syncThemeBtn);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -113,6 +113,7 @@ let activeTab = null;
 
 function renderTargets({ selectAll = false } = {}) {
   const all = clients();
+  renderSideClients(all);
   if (!all.length) {
     $('#csCurrent').innerHTML = '<span class="muted">اربط حساباتك الأول من "الحسابات"</span>';
     $('#targets').innerHTML = '';
@@ -227,7 +228,7 @@ function quickSettings(v) {
   const p = v.split(':')[0];
   if (p === 'facebook') return { mode: 'publish' };
   if (p === 'instagram') return { shareToFeed: true };
-  if (p === 'youtube') return { title: quickTitle(), privacy: quick.privacy, madeForKids: quick.kids ? 'yes' : 'no', addShortsTag: true };
+  if (p === 'youtube') return { title: quickTitle() || 'Short', privacy: quick.privacy, madeForKids: quick.kids ? 'yes' : 'no', addShortsTag: true };
   const c = opts[v]?.creator || {};
   return { mode: 'direct', privacy: TT_PRIV[quick.privacy], allowComment: !c.comment_disabled, allowDuet: false, allowStitch: false, disclose: false, yourBrand: false, brandedContent: false };
 }
@@ -241,7 +242,6 @@ function missingQuick(v) {
       return quick.privacy === 'public' ? 'الحساب ده مش بيسمح بالنشر العام. اختار "أنا بس" أو الإعدادات المخصصة' : 'الحساب ده مش بيسمح بـ "أنا بس". اختار "عام" أو الإعدادات المخصصة';
     }
   }
-  if (v.startsWith('youtube:') && !quickTitle()) return 'اكتب كابشن، عنوان الشورت بيتاخد من أول سطر فيه';
   return null;
 }
 const need = (v) => setMode === 'quick' ? missingQuick(v) : missing(v);
@@ -578,13 +578,14 @@ $('#composer').addEventListener('submit', (e) => {
     btn.disabled = false; btn.textContent = 'انشر'; bar.hidden = true; bar.firstElementChild.style.width = 0;
     let body = {}; try { body = JSON.parse(xhr.responseText); } catch {}
     if (xhr.status === 201) {
-      flash(later ? 'تمام، البوست اتجدول' : 'Octopus بدأ ينشر — تابع الحالة في "البوستات"');
+      flash(later ? 'تمام، البوست اتجدول' : 'Octopus بدأ ينشر، وتقدر تتابع كل منصة هنا');
       e.target.reset(); $('#preview').hidden = true; $('#dropHint').hidden = false; $('#videoMeta').hidden = true;
       $('#capCount').textContent = 0; $('#scheduledAt').hidden = true; videoSecs = 0;
       for (const k of Object.keys(opts)) delete opts[k];
       $(`input[name="setmode"][value="${setMode}"]`).checked = true;
       renderTargets({ selectAll: true });
       loadPosts();
+      location.hash = 'posts';
     } else if (xhr.status === 401) location.href = '/login';
     else flash(body.error || 'حصل خطأ في الرفع', true);
   };
@@ -602,32 +603,92 @@ function who(t) {
   return t.platform === 'instagram' && a?.instagram ? handle(a.instagram.username) : (a ? u(a.name) : 'حساب اتشال');
 }
 
+const POST_STATUS = { pending: 'مستني', queued: 'في الطابور', scheduled: 'متجدول', running: 'بينشر', done: 'اتنشر', partial: 'اتنشر جزئيًا', failed: 'فشل' };
+const isProblem = (p) => ['failed', 'partial'].includes(p.status);
+const isRunning = (p) => ['running', 'queued', 'pending'].includes(p.status);
+let allPosts = [];
+
 function renderPosts(posts) {
+  allPosts = posts;
+  const n = (f) => posts.filter(f).length;
+  const bad = n(isProblem), run = n(isRunning);
+  document.querySelectorAll('[data-badge]').forEach(b => {
+    b.hidden = !(bad || run);
+    b.textContent = bad || run;
+    b.classList.toggle('bad', !!bad);
+  });
+  $('#stats').innerHTML = [
+    ['done', n(p => p.status === 'done'), 'اتنشر'],
+    ['scheduled', n(p => p.status === 'scheduled'), 'متجدول'],
+    ['running', run, 'بينشر دلوقتي'],
+    ['failed', bad, 'فيه مشكلة'],
+  ].map(([k, c, l]) => `<div class="stat"><span class="stat-n">${c}</span><span class="stat-l"><i class="dot ${k}"></i>${l}</span></div>`).join('');
+
   const el = $('#posts');
-  if (!posts.length) { el.innerHTML = `<div class="empty">${OCTO}<p>لسه منزلتش حاجة.</p><span class="muted small">Octopus مستني أول فيديو.</span></div>`; return; }
-  el.innerHTML = posts.map(p => {
+  const f = $('input[name="pfilter"]:checked').value;
+  const list = posts.filter(p => f === 'all' || (f === 'problem' ? isProblem(p) : p.status === f));
+  if (!posts.length) { el.innerHTML = `<div class="card empty">${OCTO}<p>لسه منزلتش حاجة.</p><span class="muted small">Octopus مستني أول فيديو.</span></div>`; return; }
+  if (!list.length) { el.innerHTML = '<p class="muted small empty-filter">مفيش بوستات هنا.</p>'; return; }
+  el.innerHTML = list.map(p => {
     const rows = p.targets.map(t => {
       const r = p.results[`${t.platform}:${t.accountId ?? t.pageId}`] || {};
-      const note = r.note ? ` <span class="note">${esc(r.note)}</span>` : '';
-      const extra = r.status === 'done' && r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">افتح</a>${note}`
-        : r.status === 'done' ? note
-        : r.status === 'running' && r.step ? `<span class="note">${esc(r.step)}…</span>`
-        : r.status === 'failed' ? `<span class="err">${esc(r.error || '')}</span>` : '';
-      return `<div class="result"><span class="dot ${esc(r.status)}"></span><span>${PLATFORM[t.platform]} · ${who(t)} — ${STATUS[r.status] || ''}</span> ${extra}</div>`;
+      const st = r.status || 'pending';
+      const detail = st === 'failed' ? `<span class="err">${esc(r.error || '')}</span>`
+        : st === 'running' && r.step ? `<span class="note">${esc(r.step)}…</span>`
+        : r.note ? `<span class="note">${esc(r.note)}</span>` : '';
+      return `<div class="result">
+        <span class="r-pic">${ICON[t.platform]}</span>
+        <span class="r-who"><b>${PLATFORM[t.platform]}</b><small>${who(t)}</small>${detail}</span>
+        <span class="r-end">${st === 'done' && r.url ? `<a class="r-link" href="${esc(r.url)}" target="_blank" rel="noopener">افتح</a>` : ''}<span class="pill ${esc(st)}">${STATUS[st] || ''}</span></span>
+      </div>`;
     }).join('');
     const when = p.status === 'scheduled' ? `🕒 ${fmt(p.scheduledAt)}` : fmt(p.finishedAt || p.createdAt);
     const actions = [
       p.status === 'scheduled' ? `<button class="btn small" data-now="${esc(p.id)}">انشر دلوقتي</button>` : '',
-      ['failed', 'partial'].includes(p.status) ? `<button class="btn small" data-retry="${esc(p.id)}">جرّب تاني على اللي فشل</button>` : '',
+      isProblem(p) ? `<button class="btn small" data-retry="${esc(p.id)}">جرّب تاني على اللي فشل</button>` : '',
       p.status !== 'running' ? `<button class="btn small link" data-del="${esc(p.id)}">مسح</button>` : '',
     ].join('');
-    return `<div class="post">
-      <div class="post-head"><span class="post-title" title="${esc(p.caption)}">${u(p.caption?.split('\n')[0] || p.videoName)}</span><span class="post-when">${when}</span></div>
+    return `<article class="post card">
+      <header class="post-head">
+        <div class="post-title-wrap"><span class="post-title" title="${esc(p.caption)}">${u(p.caption?.split('\n')[0] || p.videoName)}</span><span class="post-when">${when}</span></div>
+        <span class="pill big ${esc(p.status)}">${POST_STATUS[p.status] || ''}</span>
+      </header>
       <div class="results">${rows}</div>
-      <div class="post-actions">${actions}</div>
-    </div>`;
+      ${actions ? `<div class="post-actions">${actions}</div>` : ''}
+    </article>`;
   }).join('');
 }
+document.querySelectorAll('input[name="pfilter"]').forEach(r => r.addEventListener('change', () => renderPosts(allPosts)));
+
+/* ---------- التنقل بين الصفحات ---------- */
+const VIEWS = ['new', 'posts', 'accounts'];
+function showView(name) {
+  if (!VIEWS.includes(name)) name = 'new';
+  document.querySelectorAll('.view').forEach(v => { v.hidden = v.dataset.view !== name; });
+  document.querySelectorAll('[data-nav]').forEach(a => {
+    const on = a.dataset.nav === name;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
+
+// الكلاينتس في الشريط الجانبي: دوسة على كلاينت بتفتح بوست جديد ليه
+function renderSideClients(all = clients()) {
+  $('#sideClients').innerHTML = all.length
+    ? all.map(([name, items]) => `<button type="button" class="side-client ${name === currentClient ? 'active' : ''}" data-side-client="${esc(name)}">
+        <span class="avatar-i">${esc([...name][0] || '؟')}</span><span class="nm">${cname(name)}</span>
+        <span class="pf">${platformsOf(items).map(p => ICON[p]).join('')}</span></button>`).join('')
+    : '<a class="side-empty" href="#accounts">اربط أول حساب</a>';
+}
+$('#sideClients').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-side-client]');
+  if (!b) return;
+  chooseClient(b.dataset.sideClient);
+  location.hash = 'new';
+});
+document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = ICON[el.dataset.icon]; });
 
 async function loadPosts() {
   try { renderPosts(await api('/api/posts')); } catch {}
@@ -652,7 +713,8 @@ $('#posts').addEventListener('click', async (e) => {
   else if (c === 'youtube') flash('اتربطت قناة يوتيوب');
   else if (c) flash(`اتربط ${c} صفحة`);
   if (q.get('error')) flash(q.get('error'), true);
-  if (q.size) history.replaceState(null, '', '/');
+  if (q.size) history.replaceState(null, '', (c || q.get('error')) ? '/#accounts' : '/');
+  showView(location.hash.slice(1));
 
   const status = await api('/api/status');
   const missing = [!status.metaConfigured && 'Meta', !status.tiktokConfigured && 'TikTok', !status.youtubeConfigured && 'Google (يوتيوب)'].filter(Boolean);
